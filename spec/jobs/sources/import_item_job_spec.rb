@@ -117,6 +117,41 @@ RSpec.describe Sources::ImportItemJob do
       end
     end
 
+    context "when the source throttles the read" do
+      subject(:job) { described_class.new(document, version) }
+
+      let(:result) { job.perform_now }
+
+      around { |example| freeze_time { example.run } }
+
+      before do
+        allow(document.source).to receive(:read).and_raise(Http::Throttled.new(30))
+        allow(job).to receive(:rand).and_return(0.5)
+      end
+
+      it "reschedules itself for after the server's wait" do
+        expect { result }.to have_enqueued_job(described_class).with(document, version).at(45.seconds.from_now)
+      end
+
+      it "leaves the document pending" do
+        result
+        expect(document.reload.status).to eq("pending")
+      end
+
+      context "when it has been throttled too many times" do
+        before { job.executions = described_class::THROTTLED_ATTEMPTS }
+
+        it "re-raises so the failure is recorded" do
+          expect { result }.to raise_error(Http::Throttled)
+        end
+
+        it "marks the document failed" do
+          expect { result }.to raise_error(Http::Throttled)
+          expect(document.reload.status).to eq("failed")
+        end
+      end
+    end
+
     context "when the run that queued it has been stopped" do
       before { document.update!(source_sync: create(:source_sync, source:, status: "stopped")) }
 

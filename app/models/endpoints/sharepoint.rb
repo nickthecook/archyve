@@ -51,8 +51,8 @@ module Endpoints
       path.present? ? "#{site}:/#{child}" : "#{site}/#{child}"
     end
 
-    def client(timeout: DEFAULT_TIMEOUT, raise_errors: true)
-      Http.connection(GRAPH_URL, timeout: timeout, raise_errors: raise_errors).tap do |connection|
+    def client(timeout: DEFAULT_TIMEOUT, raise_errors: true, throttle: true)
+      Http.connection(GRAPH_URL, timeout:, raise_errors:, throttle: (self if throttle)).tap do |connection|
         auth_headers.each { |header, value| connection.headers[header] = value }
       end
     end

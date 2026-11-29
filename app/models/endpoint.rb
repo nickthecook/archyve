@@ -70,10 +70,26 @@ class Endpoint < ApplicationRecord
   end
 
   # Named `client` because Active Record has its own `connection`.
-  def client(timeout: DEFAULT_TIMEOUT, raise_errors: true)
-    Http.connection(base_url, timeout: timeout, raise_errors: raise_errors).tap do |connection|
+  def client(timeout: DEFAULT_TIMEOUT, raise_errors: true, throttle: true)
+    Http.connection(base_url, timeout:, raise_errors:, throttle: (self if throttle)).tap do |connection|
       auth_headers.each { |header, value| connection.headers[header] = value }
     end
+  end
+
+  # Read from the row, not the instance, so one worker's 429 holds back the rest.
+  def throttle_remaining
+    throttled_until = Endpoint.where(id:).pick(:throttled_until)
+    throttled_until - Time.current if throttled_until&.future?
+  end
+
+  # update_all leaves updated_at alone, which Endpoints::Sharepoint keys its
+  # token cache on. A pause is only ever extended, never cut short.
+  def throttle_for!(seconds)
+    throttled_until = seconds.seconds.from_now
+
+    Endpoint.where(id:)
+      .where("throttled_until IS NULL OR throttled_until < ?", throttled_until)
+      .update_all(throttled_until:)
   end
 
   def auth_headers

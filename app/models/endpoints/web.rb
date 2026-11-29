@@ -59,8 +59,10 @@ module Endpoints
     def basic? = scheme == "basic"
     def static_header? = scheme == "header"
 
+    # Unthrottled: a crawl records a 429 as what that page answered, like any
+    # other status.
     def client(timeout: DEFAULT_TIMEOUT, raise_errors: true)
-      super.tap { |connection| connection.headers["User-Agent"] = USER_AGENT }
+      super(timeout:, raise_errors:, throttle: false).tap { |connection| connection.headers["User-Agent"] = USER_AGENT }
     end
 
     def auth_headers

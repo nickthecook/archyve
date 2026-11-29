@@ -151,6 +151,46 @@ RSpec.describe Endpoint do
     end
   end
 
+  describe "#throttle_for!" do
+    subject(:endpoint) { create(:bookstack_endpoint) }
+
+    around { |example| freeze_time { example.run } }
+
+    context "when it is not paused" do
+      before { endpoint.throttle_for!(30) }
+
+      it { expect(endpoint.throttle_remaining).to eq(30) }
+
+      it "is seen by other instances of the same endpoint" do
+        expect(described_class.find(endpoint.id).throttle_remaining).to eq(30)
+      end
+    end
+
+    context "when it is already paused for longer" do
+      before do
+        endpoint.throttle_for!(60)
+        endpoint.throttle_for!(10)
+      end
+
+      it "keeps the longer pause" do
+        expect(endpoint.throttle_remaining).to eq(60)
+      end
+    end
+
+    context "when the pause has run out" do
+      before do
+        endpoint.throttle_for!(10)
+        travel 11.seconds
+      end
+
+      it { expect(endpoint.throttle_remaining).to be_nil }
+    end
+
+    it "leaves updated_at alone" do
+      expect { endpoint.throttle_for!(30) }.not_to(change { endpoint.reload.updated_at })
+    end
+  end
+
   # An endpoint is an address and a secret; its sources own documents, chunks
   # and embeddings that cost real money to produce.
   describe "destroying one" do
