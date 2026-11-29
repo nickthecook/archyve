@@ -37,18 +37,20 @@ module Chat
     CITATION_CLASS = "mx-0.5 rounded-sm border border-accent/60 bg-accent/10 px-1 align-super " \
                      "font-mono text-[0.7rem] text-accent tabular-nums hover:bg-accent/20 transition-colors"
 
+    Citation = Data.define(:hit, :id)
+
     def self.call(content, hits: {}) = new(content, hits:).call
 
-    # `popover_id` names the card each marker opens. The caller renders those
-    # cards, one per entry in `cited`, outside this HTML.
+    # `popover_id` names the cards a hit's markers open. The caller renders
+    # those cards, one per entry in `cited`, outside this HTML.
     def initialize(content, hits: {}, popover_id: ->(hit) { "citation_#{hit.handle}" })
       @content = content.to_s
       @hits = hits
       @popover_id = popover_id
-      @cited = {}
+      @cited = []
     end
 
-    def cited = @cited.values
+    attr_reader :cited
 
     def call
       fragment = Markdown.fragment(@content)
@@ -83,8 +85,8 @@ module Chat
       hit = @hits[handle]
       return escape("[#{handle}]") if hit.nil?
 
-      @cited[handle] = hit
-      id = @popover_id.call(hit)
+      id = card_id(hit)
+      @cited << Citation.new(hit:, id:)
 
       tag = Nokogiri::XML::Node.new("button", Nokogiri::HTML5::Document.new)
       tag["type"] = "button"
@@ -94,6 +96,12 @@ module Chat
       tag["class"] = CITATION_CLASS
       tag.content = handle.to_s
       tag.to_html
+    end
+
+    # One card per marker rather than per hit: a card follows its anchor by
+    # name, and a name given to two markers anchors to whichever comes last.
+    def card_id(hit)
+      "#{@popover_id.call(hit)}_#{@cited.count { it.hit.handle == hit.handle }}"
     end
 
     def escape(text) = CGI.escapeHTML(text)

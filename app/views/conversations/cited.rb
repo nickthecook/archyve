@@ -30,7 +30,7 @@ class Views::Conversations::Cited < Components::Base
         class: "answer scroll-mt-6 text-[0.95rem] leading-relaxed text-muted") do
       raw safe(prose.call)
     end
-    prose.cited.each { render Views::Conversations::CitationCard.new(hit: it, id: popover_id(it)) }
+    prose.cited.each { render Views::Conversations::CitationCard.new(hit: it.hit, id: it.id) }
   end
 
   private

@@ -81,16 +81,16 @@ RSpec.describe Chat::Prose do
       let(:content) { "Rotate them [1]." }
 
       it "opens that hit's card" do
-        expect(html).to include(%(popovertarget="card_1"))
+        expect(html).to include(%(popovertarget="card_1_0"))
       end
 
       it "anchors the card to the marker" do
-        expect(html).to include("anchor-name: --card_1")
+        expect(html).to include("anchor-name: --card_1_0")
       end
 
       it "reports the hit as cited" do
         prose.call
-        expect(prose.cited).to eq([hit])
+        expect(prose.cited.map(&:hit)).to eq([hit])
       end
     end
 
@@ -100,7 +100,7 @@ RSpec.describe Chat::Prose do
       let(:content) { "Rotate them [1]." }
 
       it "still opens a card" do
-        expect(html).to include(%(popovertarget="card_1"))
+        expect(html).to include(%(popovertarget="card_1_0"))
       end
 
       it "puts no link in the prose" do
@@ -108,12 +108,22 @@ RSpec.describe Chat::Prose do
       end
     end
 
+    # Anchor names are matched last-wins, so a shared card would always open
+    # over the last marker, whichever was clicked.
     context "when the same handle is cited twice" do
       let(:content) { "Rotate them [1], then check [1]." }
 
-      it "reports it once" do
+      it "gives each marker a card of its own" do
         prose.call
-        expect(prose.cited).to eq([hit])
+        expect(prose.cited.map(&:id)).to eq(%w[card_1_0 card_1_1])
+      end
+
+      it "anchors each card to its own marker" do
+        expect(html).to include("anchor-name: --card_1_0").and include("anchor-name: --card_1_1")
+      end
+
+      it "opens each marker's own card" do
+        expect(html).to include(%(popovertarget="card_1_0")).and include(%(popovertarget="card_1_1"))
       end
     end
 
@@ -157,7 +167,7 @@ RSpec.describe Chat::Prose do
       let(:content) { "Rotate them 【1】." }
 
       it "still cites it" do
-        expect(html).to include(%(popovertarget="card_1"))
+        expect(html).to include(%(popovertarget="card_1_0"))
       end
     end
 
@@ -165,7 +175,7 @@ RSpec.describe Chat::Prose do
       let(:content) { "Both of these [1, 7]." }
 
       it "keeps the citation that resolved" do
-        expect(html).to include(%(popovertarget="card_1"))
+        expect(html).to include(%(popovertarget="card_1_0"))
       end
 
       it "keeps the one that didn't as text" do
