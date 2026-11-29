@@ -28,6 +28,11 @@ RSpec.describe "Styleguide", :unauthenticated, type: :request do
         expect(response.body).to include("border-l-accent")
       end
 
+      it "renders the real unfinished-setup component" do
+        request
+        expect(response.body).to include("border-warn/40 bg-warn/5", "Choose a library to finish setting up")
+      end
+
       it "shows the switch in both states" do
         request
         expect(response.body).to include('aria-checked="false"', 'aria-checked="true"')
