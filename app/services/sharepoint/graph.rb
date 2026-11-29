@@ -50,7 +50,7 @@ module Sharepoint
     def read(drive_id, item_id)
       url = endpoint.graph_get("drives/#{drive_id}/items/#{item_id}", {}, timeout:)
         .fetch("@microsoft.graph.downloadUrl")
-      connection = Http.connection(nil, timeout:)
+      connection = Http.connection(nil, timeout:, throttle: endpoint)
       connection.options.params_encoder = VerbatimQuery
       connection.get(url).body
     end

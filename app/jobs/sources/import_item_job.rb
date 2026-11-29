@@ -16,6 +16,9 @@ module Sources
     # this lock is distinct from ProcessDocumentJob's on the same document.
     limits_concurrency key: ->(document, _version) { document.id }, to: 1, duration: 15.minutes
 
+    # Past this, the document is marked failed and the next scan picks it up.
+    THROTTLED_ATTEMPTS = 25
+
     def perform(document, version)
       return abandon(document) if document.source_sync&.stopped?
 
@@ -40,13 +43,24 @@ module Sources
       # line leaves the old token in place and the next scan tries again. Dying
       # between the enqueue and here is harmless — the re-import is idempotent.
       document.update!(source_version: version)
+    rescue Http::Throttled => e
+      return retry_job(wait: spread(e.retry_after)) if executions < THROTTLED_ATTEMPTS
+
+      fail!(document, e)
     rescue StandardError => e
-      document.update!(status: :failed) if document.persisted?
-      Rails.logger.error("ImportItemJob failed for document #{document.id}: #{e.class}: #{e.message}")
-      raise
+      fail!(document, e)
     end
 
     private
+
+    def fail!(document, error)
+      document.update!(status: :failed) if document.persisted?
+      Rails.logger.error("ImportItemJob failed for document #{document.id}: #{error.class}: #{error.message}")
+      raise error
+    end
+
+    # Everything one 429 held back would otherwise come back in the same second.
+    def spread(seconds) = seconds * (1 + rand)
 
     # A document the stopped run created has no bytes and would sit `pending`
     # forever; the next scan recreates it. One it was updating still holds its
