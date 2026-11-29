@@ -1,8 +1,9 @@
 # frozen_string_literal: true
 
 class Views::Settings::Endpoints::Edit < Views::Base
-  def initialize(endpoint:)
+  def initialize(endpoint:, catalogue: nil)
     @endpoint = endpoint
+    @catalogue = catalogue
   end
 
   def view_template
@@ -18,7 +19,7 @@ class Views::Settings::Endpoints::Edit < Views::Base
       p(class: "mt-1 text-sm text-muted") { "Where this server is, and how to authenticate to it." }
     end
 
-    render @endpoint.class.form_component.new(endpoint: @endpoint)
+    render @endpoint.class.form_component.new(endpoint: @endpoint, catalogue: @catalogue)
   end
 
   private

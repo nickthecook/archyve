@@ -4,8 +4,9 @@
 # subclasses this to add its own credentials, and names its subclass through
 # `Endpoint.form_component`.
 class Views::Settings::Endpoints::Form < Components::Base
-  def initialize(endpoint:)
+  def initialize(endpoint:, catalogue: nil)
     @endpoint = endpoint
+    @catalogue = catalogue
   end
 
   def view_template
@@ -40,6 +41,9 @@ class Views::Settings::Endpoints::Form < Components::Base
   # What narrows this endpoint beyond its address, for a type that has such a
   # thing. An API token already carries its own limits; a website does not.
   def scope_fields = nil
+
+  # "Next" for a type whose setup continues on the edit page after saving.
+  def new_submit_label = "Add endpoint"
 
   def address_hint = "Where the server is."
   def address_placeholder = "https://example.com"
@@ -109,7 +113,7 @@ class Views::Settings::Endpoints::Form < Components::Base
       button(
         type: "submit",
         class: "rounded bg-accent px-4 py-2 text-sm font-medium text-on-accent hover:bg-accent-dim transition-colors"
-      ) { @endpoint.persisted? ? "Save" : "Add endpoint" }
+      ) { @endpoint.persisted? ? "Save" : new_submit_label }
       a(href: cancel_path, class: "text-sm text-muted hover:text-fg transition-colors") { "Cancel" }
     end
   end

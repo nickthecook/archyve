@@ -26,21 +26,24 @@ module Settings
       endpoint.assign_attributes(endpoint_params(endpoint))
 
       if endpoint.save
-        redirect_to settings_endpoint_path(endpoint), notice: "Added “#{endpoint.name}”."
+        prompt = endpoint.setup_prompt
+        redirect_to prompt ? edit_settings_endpoint_path(endpoint) : settings_endpoint_path(endpoint),
+          notice: ["Added “#{endpoint.name}”.", prompt].compact.join(" ")
       else
         render Views::Settings::Endpoints::New.new(endpoint:), status: :unprocessable_content
       end
     end
 
     def edit
-      render Views::Settings::Endpoints::Edit.new(endpoint: @endpoint)
+      render Views::Settings::Endpoints::Edit.new(endpoint: @endpoint, catalogue: @endpoint.catalogue)
     end
 
     def update
       if @endpoint.update(endpoint_params(@endpoint))
         redirect_to settings_endpoint_path(@endpoint), notice: "Saved."
       else
-        render Views::Settings::Endpoints::Edit.new(endpoint: @endpoint), status: :unprocessable_content
+        render Views::Settings::Endpoints::Edit.new(endpoint: @endpoint, catalogue: @endpoint.catalogue),
+          status: :unprocessable_content
       end
     end
 

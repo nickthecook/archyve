@@ -940,6 +940,28 @@ between requests, alongside the web source's `crawl_delay_seconds`, is the
 shape — but only once retrying works, since that alone may be enough.
 
 
+## Credentials above endpoints — before the next release
+
+A SharePoint endpoint now reads one library, so a site with several means
+several endpoints holding the same client secret, all to be updated when it
+expires. Extract a `Credential` that endpoints point at (rationale in
+`docs/architecture.md`, under Endpoints). Sources don't change. Once a new
+endpoint can carry a saved credential's id, its form can list libraries
+before the first save, replacing today's save-then-choose step.
+
+## A repeated citation's popover opens at its last occurrence
+
+Seen 2026-11-28 in a chat citing [10] twice: clicking the first [10] opened its
+popover beside the second one, off the bottom of the screen, so it looked like
+nothing happened. It should open at the marker that was clicked.
+
+Likely cause, not yet confirmed: CSS anchor positioning, not JavaScript.
+`Chat::Prose` gives every marker for a hit the same `anchor-name` (one per
+popover id), and when several elements share an anchor name, the last one in
+the document wins. Fix either by giving each occurrence its own anchor and
+pointing the popover at the clicked one, or by letting the `popovertarget`
+invoker act as the implicit anchor, where browsers support that.
+
 ## Later
 
 - **Retrieval discrimination is weak on short queries.** Observed 2026-09-07:

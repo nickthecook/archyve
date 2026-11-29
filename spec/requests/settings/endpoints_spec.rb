@@ -96,6 +96,15 @@ RSpec.describe "Settings::Endpoints", :unauthenticated, type: :request do
         expect(response.body).to include("Client ID")
         expect(response.body).to include("Client secret")
       end
+
+      it "calls its submit Next, since setup continues after it" do
+        expect(response.body).to include(">Next<")
+      end
+
+      it "leaves the library for after it's created" do
+        expect(response.body).to include("After creating the Endpoint")
+        expect(response.body).not_to include('name="endpoint[drive_id]"')
+      end
     end
 
     context "with the BambooHR type" do
@@ -141,6 +150,85 @@ RSpec.describe "Settings::Endpoints", :unauthenticated, type: :request do
       it "is rejected" do
         expect { request }.not_to change(Endpoint, :count)
         expect(response).to have_http_status(:unprocessable_content)
+      end
+    end
+  end
+
+  describe "POST /settings/endpoints for SharePoint" do
+    before do
+      post settings_endpoints_path, params: {
+        type: "Endpoints::Sharepoint",
+        endpoint: { name: "Intranet", base_url: "https://example.sharepoint.com/sites/Team", client_id: "abc", client_secret: "xyz" }
+      }
+    end
+
+    it "goes on to choosing a library" do
+      expect(response).to redirect_to(edit_settings_endpoint_path(Endpoint.last))
+    end
+  end
+
+  describe "the SharePoint library" do
+    let(:endpoint) { create(:sharepoint_endpoint, drive_id:) }
+    let(:drive_id) { nil }
+    let(:stubs) { Faraday::Adapter::Test::Stubs.new }
+
+    before do
+      stub_graph(stubs)
+      stub_graph_get(stubs, "sites/example.sharepoint.com:/sites/Team:/drives", value: [
+        { id: "drive-1", name: "Documents", webUrl: "https://example.sharepoint.com/sites/Team/Shared%20Documents" },
+        { id: "drive-2", name: "Site Assets", webUrl: "https://example.sharepoint.com/sites/Team/SiteAssets" }
+      ])
+    end
+
+    describe "GET /settings/endpoints/:id/edit" do
+      subject(:body) do
+        get edit_settings_endpoint_path(endpoint)
+        response.body
+      end
+
+      context "before one is chosen" do
+        it { expect(body).to include("Choose a library", "Documents", "Site Assets") }
+        it { expect(body).to include("Choose a library to finish setting up") }
+      end
+
+      context "once one is chosen" do
+        let(:drive_id) { "drive-1" }
+
+        it { expect(body).not_to include("Choose a library to finish setting up") }
+      end
+
+      context "while a source reads from it" do
+        let(:drive_id) { "drive-2" }
+
+        before { create(:sharepoint_source, endpoint:) }
+
+        it { expect(body).to include("Site Assets", "Fixed while sources read from it") }
+        it { expect(body).not_to include('name="endpoint[drive_id]"') }
+      end
+    end
+
+    describe "PATCH /settings/endpoints/:id" do
+      subject(:request) { patch settings_endpoint_path(endpoint), params: { endpoint: { drive_id: "drive-2" } } }
+
+      context "with no sources yet" do
+        let(:drive_id) { "drive-1" }
+
+        it "changes it" do
+          request
+          expect(endpoint.reload.drive_id).to eq("drive-2")
+        end
+      end
+
+      context "while a source reads from it" do
+        let(:drive_id) { "drive-1" }
+
+        before { create(:sharepoint_source, endpoint:) }
+
+        it "refuses" do
+          request
+          expect(endpoint.reload.drive_id).to eq("drive-1")
+          expect(response).to have_http_status(:unprocessable_content)
+        end
       end
     end
   end

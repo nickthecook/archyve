@@ -38,6 +38,13 @@ class Endpoint < ApplicationRecord
 
   def type_label = self.class.type_label
 
+  # What an admin still has to choose once the endpoint is saved, for a type
+  # whose remaining settings come off the server itself.
+  def setup_prompt = nil
+
+  # What the edit form offers for those settings, fetched from the server.
+  def catalogue = nil
+
   def host
     return if base_url.blank?
 

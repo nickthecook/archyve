@@ -1,7 +1,7 @@
 require "rails_helper"
 
 RSpec.describe Sources::Sharepoint do
-  subject(:source) { build(:sharepoint_source, endpoint:, drive_id: "drive-1", folders:) }
+  subject(:source) { build(:sharepoint_source, endpoint:, folders:) }
 
   let(:endpoint) { create(:sharepoint_endpoint) }
   let(:folders) { ["Policies"] }
@@ -20,8 +20,8 @@ RSpec.describe Sources::Sharepoint do
       it { expect(source).not_to be_valid }
     end
 
-    context "with no library" do
-      before { source.drive_id = nil }
+    context "with an endpoint that has no library chosen" do
+      let(:endpoint) { create(:sharepoint_endpoint, drive_id: nil) }
 
       it { expect(source).not_to be_valid }
     end
@@ -148,17 +148,11 @@ end
 
   describe "#catalogue" do
     let(:result) { source.catalogue }
-    let(:drives_status) { 200 }
-    let(:drives_body) do
-      { value: [
-        { id: "drive-1", name: "Documents", webUrl: "https://example.sharepoint.com/sites/Team/Shared%20Documents" },
-        { id: "drive-2", name: "Preservation Hold Library",
-          webUrl: "https://example.sharepoint.com/sites/Team/PreservationHoldLibrary" }
-      ] }
-    end
+    let(:drive_status) { 200 }
+    let(:drive_body) { { id: "drive-1", name: "Documents" } }
 
     before do
-      stub_graph_get(stubs, "sites/example.sharepoint.com:/sites/Team:/drives", drives_body, status: drives_status)
+      stub_graph_get(stubs, "drives/drive-1", drive_body, status: drive_status)
       stub_graph_get(stubs, "drives/drive-1/root/children", value: [graph_folder("Policies"), graph_file("readme.pdf")])
     end
 
@@ -167,22 +161,22 @@ end
         expect(result.directories.map(&:name)).to eq(["Policies"])
       end
 
-      it "leaves out the Preservation Hold Library" do
-        expect(result.drives.map(&:name)).to eq(["Documents"])
+      it "names the endpoint's library" do
+        expect(result.library).to eq("Documents")
       end
     end
 
-    context "before a library is chosen" do
-      before { source.drive_id = nil }
+    context "when the endpoint has no library chosen" do
+      let(:endpoint) { create(:sharepoint_endpoint, drive_id: nil) }
 
-      it "lists the site's first library" do
-        expect(result).to have_attributes(drive_id: "drive-1", error: nil)
+      it "lists nothing, without asking Graph" do
+        expect(result).to have_attributes(directories: [], error: nil)
       end
     end
 
     context "when Graph refuses the app" do
-      let(:drives_status) { 403 }
-      let(:drives_body) { { error: { code: "accessDenied", message: "Access denied" } } }
+      let(:drive_status) { 403 }
+      let(:drive_body) { { error: { code: "accessDenied", message: "Access denied" } } }
 
       it "records the reason rather than raising" do
         expect(result.error).to include("accessDenied: Access denied")

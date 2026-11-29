@@ -154,6 +154,16 @@ is the source of truth (tinted background at 15%, matching text). The segmented
 meter in `Views::Collections::Index#METER` uses solid fills of the same
 vocabulary. Add a status in both places or not at all.
 
+## Unfinished setup wears warn
+
+A choice the admin still has to make before something works — a SharePoint
+endpoint with no library yet — sits in `Views::UnfinishedSetup`: a `warn` box
+headed by a triangle icon and a line saying what to do, with the control
+inside it. Not brass:
+brass is for interaction, and this is a status. Not danger: nothing is broken
+yet. The field autofocuses so a long form scrolls to it, and the box gives way
+to a plain field once the choice is made.
+
 ## The brass dot means scope
 
 A pill with a brass dot names what a search or chat will run against — "All

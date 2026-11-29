@@ -48,6 +48,28 @@ RSpec.describe Endpoints::Sharepoint do
 
       it { expect(endpoint).not_to be_valid }
     end
+
+    context "without a library, as when first added" do
+      before { endpoint.drive_id = nil }
+
+      it { expect(endpoint).to be_valid }
+    end
+
+    context "when the library changes" do
+      subject(:endpoint) { create(:sharepoint_endpoint, drive_id: "drive-1") }
+
+      before { endpoint.drive_id = "drive-2" }
+
+      context "with no sources on it" do
+        it { expect(endpoint).to be_valid }
+      end
+
+      context "while a source reads from it" do
+        before { create(:sharepoint_source, endpoint:) }
+
+        it { expect(endpoint).not_to be_valid }
+      end
+    end
   end
 
   describe "#tenant" do
@@ -92,12 +114,13 @@ RSpec.describe Endpoints::Sharepoint do
   end
 
   describe "#access" do
-    subject(:endpoint) { create(:sharepoint_endpoint) }
+    subject(:endpoint) { create(:sharepoint_endpoint, drive_id:) }
 
     let(:result) { endpoint.access }
     let(:stubs) { Faraday::Adapter::Test::Stubs.new }
     let(:token_path) { "/example.onmicrosoft.com/oauth2/v2.0/token" }
-    let(:site_path) { "/v1.0/sites/example.sharepoint.com:/sites/Team" }
+    let(:drive_id) { nil }
+    let(:checked_path) { drive_id ? "/v1.0/drives/#{drive_id}" : "/v1.0/sites/example.sharepoint.com:/sites/Team" }
     let(:token_response) { [200, {}, { access_token: "graph-token", expires_in: 3599 }.to_json] }
     let(:site_response) { [200, {}, { id: "example.sharepoint.com,a,b" }.to_json] }
 
@@ -110,7 +133,7 @@ RSpec.describe Endpoints::Sharepoint do
       end
 
       stubs.post(token_path, ->(body) { body.include?("client_secret=client-secret") }) { token_response }
-      stubs.get(site_path, { "Authorization" => "Bearer graph-token" }) { site_response }
+      stubs.get(checked_path, { "Authorization" => "Bearer graph-token" }) { site_response }
     end
 
     context "when another instance of the same endpoint already fetched a token" do
@@ -155,6 +178,22 @@ RSpec.describe Endpoints::Sharepoint do
       it "names the address it looked for" do
         result
         expect(endpoint.access_error).to include("no site at https://example.sharepoint.com/sites/Team")
+      end
+    end
+
+    context "with a library chosen that Graph finds" do
+      let(:drive_id) { "drive-1" }
+
+      it { expect(result).to be(true) }
+    end
+
+    context "with a library chosen that has gone" do
+      let(:drive_id) { "drive-1" }
+      let(:site_response) { [404, {}, { error: { code: "itemNotFound", message: "Item not found" } }.to_json] }
+
+      it "says it's the library, not the site" do
+        result
+        expect(endpoint.access_error).to include("the chosen library is gone")
       end
     end
 

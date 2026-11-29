@@ -29,6 +29,7 @@ FactoryBot.define do
     base_url { "https://example.sharepoint.com/sites/Team" }
     client_id { "client-id" }
     client_secret { "client-secret" }
+    drive_id { "drive-1" }
   end
 
   # The origin only — a path here is a validation error, since the path prefix

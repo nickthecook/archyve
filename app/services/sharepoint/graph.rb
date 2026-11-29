@@ -35,6 +35,11 @@ module Sharepoint
         .map { |drive| Drive.new(id: drive["id"], name: drive["name"]) }
     end
 
+    def drive(drive_id)
+      body = endpoint.graph_get("drives/#{drive_id}", { "$select" => "id,name" }, timeout:)
+      Drive.new(id: body["id"], name: body["name"])
+    end
+
     def list(drive_id, path = "")
       fetch_all(children_path(drive_id, path), "$select" => FIELDS, "$top" => PAGE_SIZE)
         .map { |item| entry(item, path) }

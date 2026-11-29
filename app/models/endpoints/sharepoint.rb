@@ -15,15 +15,20 @@ module Endpoints
 
     TOKENS = Concurrent::Map.new
 
-    store_accessor :config, :client_id, :tenant_id
+    # The one document library this endpoint reads. Picked after saving: listing
+    # the libraries takes the credentials.
+    store_accessor :config, :client_id, :tenant_id, :drive_id
     credential :client_secret
 
     validates :base_url, presence: true
     validates :client_id, presence: true
     validates :client_secret, presence: true
     validate :base_url_must_be_a_sharepoint_site, if: -> { base_url.present? }
+    validate :library_must_stay_while_sources_use_it, if: -> { drive_id_changed? && drive_id_was.present? }
 
-    def self.permitted_keys = super + [:client_id, :client_secret, :tenant_id]
+    Catalogue = Data.define(:drives, :error)
+
+    def self.permitted_keys = super + [:client_id, :client_secret, :tenant_id, :drive_id]
     def self.form_component = Views::Settings::Endpoints::Forms::Sharepoint
 
     def self.type_label = "SharePoint"
@@ -63,11 +68,20 @@ module Endpoints
 
     def graph(timeout: DEFAULT_TIMEOUT) = ::Sharepoint::Graph.new(self, timeout:)
 
+    def setup_prompt = ("Now choose which library it reads." if drive_id.blank?)
+
+    def catalogue
+      Catalogue.new(drives: graph.drives, error: nil)
+    rescue StandardError => e
+      Rails.logger.error("endpoint #{id} could not list libraries: #{e.class}: #{e.message}")
+      Catalogue.new(drives: [], error: "#{e.class}: #{e.message}")
+    end
+
     def access!
-      response = client(timeout: ACCESS_TIMEOUT, raise_errors: false).get(site_path)
+      response = client(timeout: ACCESS_TIMEOUT, raise_errors: false).get(drive_id.present? ? "drives/#{drive_id}" : site_path)
       return if response.success?
 
-      raise Error, response.status == 404 ? "no site at #{base_url} that this app can see" : graph_error(response)
+      raise Error, response.status == 404 ? not_found_message : graph_error(response)
     end
 
     private
@@ -100,6 +114,18 @@ module Endpoints
       return body if response.success?
 
       raise Error, body["error_description"].to_s.lines.first&.strip.presence || "token request failed (#{response.status})"
+    end
+
+    def not_found_message
+      return "no site at #{base_url} that this app can see" if drive_id.blank?
+
+      "the chosen library is gone from #{base_url}, or this app can no longer see it"
+    end
+
+    def library_must_stay_while_sources_use_it
+      return unless sources.exists?
+
+      errors.add(:drive_id, "can't change while sources read from it: their documents belong to the library they came from")
     end
 
     def graph_error(response)

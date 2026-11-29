@@ -124,14 +124,15 @@ module Views::Sources::Forms::FolderPicker
 
   # Every control in the picker is one of these: a GET submit carrying where to
   # look next, with the rest of the form riding along in the query string.
-  def browse_to(path, label_text, css:)
+  def browse_to(path, label_text, css:, data: nil)
     button(
       type: "submit",
       formmethod: "get",
       formaction: browse_action,
       name: "browse",
       value: path.to_s,
-      class: css
+      class: css,
+      data:
     ) { label_text }
   end
 

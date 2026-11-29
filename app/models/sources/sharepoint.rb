@@ -11,13 +11,13 @@ module Sources
 
     TooManyDirectoriesError = Class.new(StandardError)
 
-    # Folders are paths from the library's root: what was picked, never its
-    # expansion, as with Sources::Nextcloud.
-    store_accessor :config, :drive_id, :folders
+    # Folders are paths from the root of the endpoint's library: what was
+    # picked, never its expansion, as with Sources::Nextcloud.
+    store_accessor :config, :folders
 
-    Catalogue = Data.define(:drives, :drive_id, :at, :directories, :error)
+    Catalogue = Data.define(:library, :at, :directories, :error)
 
-    validates :drive_id, presence: true
+    validate :endpoint_must_have_a_library, if: :endpoint
     validates :folders, presence: true
     validate :folders_must_be_relative_paths, if: -> { folders.present? }
 
@@ -42,20 +42,19 @@ module Sources
 
     def selected_folders = Array(folders)
 
-    # Lists the chosen library, or the site's first when none is chosen yet, so
-    # the picker has folders to show as soon as a server is.
+    def drive_id = endpoint&.drive_id
+
     def catalogue(at: nil)
       here = normalize_folder(at).to_s
-      return Catalogue.new(drives: [], drive_id: nil, at: here, directories: [], error: nil) if endpoint.blank?
+      return Catalogue.new(library: nil, at: here, directories: [], error: nil) if drive_id.blank?
 
-      drives = graph.drives
-      listed = drive_id.presence || drives.first&.id
-      directories = listed ? graph.list(listed, here).select(&:directory?) : []
+      library = graph.drive(drive_id).name
+      directories = graph.list(drive_id, here).select(&:directory?)
 
-      Catalogue.new(drives:, drive_id: listed, at: here, directories:, error: nil)
+      Catalogue.new(library:, at: here, directories:, error: nil)
     rescue StandardError => e
       Rails.logger.error("source #{id} could not list #{endpoint.name}: #{e.class}: #{e.message}")
-      Catalogue.new(drives: drives || [], drive_id: listed, at: here, directories: [], error: "#{e.class}: #{e.message}")
+      Catalogue.new(library:, at: here, directories: [], error: "#{e.class}: #{e.message}")
     end
 
     def each_item(_run = nil)
@@ -115,6 +114,12 @@ module Sources
         metadata: { "modified_at" => entry.modified_at }.compact,
         skip_reason: size_skip_reason(entry.size)
       )
+    end
+
+    def endpoint_must_have_a_library
+      return unless endpoint.is_a?(Endpoints::Sharepoint) && drive_id.blank?
+
+      errors.add(:endpoint, "has no library chosen yet")
     end
 
     def folders_must_be_relative_paths

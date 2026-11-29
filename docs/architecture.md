@@ -665,6 +665,21 @@ curator could crawl the whole host on the admin's credentials, which is the
 "an endpoint is an identity" problem with no containment. A setting that
 constrains the person configuring the source cannot itself sit on the source.
 
+`Endpoints::Sharepoint#drive_id` (2026-11-28) is the same kind of limit: one
+document library per endpoint, so a curator only sees that library's folders.
+Real sites grow libraries that different groups own, and an admin choosing
+one is both containment and less for a curator to wade through. It is
+containment inside Archyve only — the app registration still reaches whatever
+Entra granted it. The library is chosen after the first save, since listing
+libraries takes the credentials, and is fixed while sources read from it.
+
+The cost is that several libraries on one site mean several endpoints holding
+the same client secret. The planned fix is a `Credential` model above
+`Endpoint`, not a "subset" model between Endpoint and Source: duplicating a URL
+is free where duplicating a secret is not, it leaves `Source` untouched, and it
+lets an endpoint form list a server's contents by carrying a credential id
+instead of a secret.
+
 **Provider-agnostic sync engine.** Diffs current source items against stored
 `Document`s (keyed by `source_id` + `external_id`) → create / update / delete:
 - **Version token unchanged → skip.** Critical: re-ingest means re-embed (the

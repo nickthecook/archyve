@@ -16,11 +16,9 @@ class Views::Sources::Forms::Sharepoint < Views::Sources::Form
   private
 
   def type_fields
-    field("Library", "Which of the site's document libraries to read. If you pick a different one, press Browse beside it to list its folders.") do
-      library_picker
-    end
-
     field("Folders to sync", "Browse in and tick as many as you like. Everything inside is taken, and stays in step as files are added and removed.") do
+      next no_library if @source.endpoint.present? && @source.drive_id.blank?
+
       folder_picker
     end
   end
@@ -29,26 +27,26 @@ class Views::Sources::Forms::Sharepoint < Views::Sources::Form
 
   def server_extras = browse_button
 
-  def browse_button
-    browse_to(nil, "Browse", css: button_class(:quiet, "shrink-0"))
+  def server_picker_data
+    {
+      controller: "browse-on-change",
+      action: "change->browse-on-change#browse",
+      browse_on_change_clears_value: ["source[folders][]"].to_json
+    }
   end
 
-  def library_picker
-    return if drives.empty?
+  def browse_button
+    browse_to(nil, "Browse", css: button_class(:quiet, "shrink-0"), data: { browse_on_change_target: "browse" })
+  end
 
-    div(class: "flex items-center gap-2") do
-      select(name: "source[drive_id]", class: input_classes) do
-        drives.each do |drive|
-          option(value: drive.id, selected: drive.id == @catalogue.drive_id) { drive.name }
-        end
-      end
-      browse_button
+  def no_library
+    note do
+      p(class: "text-sm text-fg") { "#{@source.endpoint.name} has no library chosen yet." }
+      p(class: "mt-1 text-xs text-faint") { "An admin picks one under Settings → Endpoints, and then its folders appear here." }
     end
   end
 
-  def drives = @catalogue&.drives || []
-
-  def root_label = drives.find { |drive| drive.id == @catalogue&.drive_id }&.name || "Library"
+  def root_label = @catalogue&.library || "Library"
   def empty_root_text = "No folders in this library."
 
   def catalogue_error_hint

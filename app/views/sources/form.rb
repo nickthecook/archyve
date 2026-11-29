@@ -85,7 +85,7 @@ class Views::Sources::Form < Components::Base
     return note { p(class: "text-sm text-fg") { @source.endpoint&.name || "none" } } if @source.persisted?
     return no_endpoints if @endpoints.empty?
 
-    div(class: "flex items-center gap-2") do
+    div(class: "flex items-center gap-2", data: server_picker_data) do
       select(name: "source[endpoint_id]", class: input_classes) do
         @endpoints.each do |endpoint|
           option(value: endpoint.id, selected: endpoint.id == @source.endpoint_id) { endpoint.name }
@@ -97,6 +97,7 @@ class Views::Sources::Form < Components::Base
 
   # Where a type that needs a round trip to the server puts the button for it.
   def server_extras = nil
+  def server_picker_data = nil
 
   def server_hint
     return "Fixed once the source exists — a source's documents are identified within the server that produced them." if @source.persisted?

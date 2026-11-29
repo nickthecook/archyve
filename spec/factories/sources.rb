@@ -33,7 +33,6 @@ FactoryBot.define do
   factory :sharepoint_source, class: "Sources::Sharepoint" do
     sequence(:name) { |n| "Intranet #{n}" }
     endpoint factory: :sharepoint_endpoint
-    drive_id { "drive-1" }
     folders { ["Policies"] }
   end
 

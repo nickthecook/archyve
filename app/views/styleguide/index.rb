@@ -60,6 +60,7 @@ class Views::Styleguide::Index < Views::Base
     section("Paging", "component") { paging }
     section("Admin pages", "component") { admin_pages }
     section("Derived & empty", "pattern") { derived }
+    section("Unfinished setup", "component") { unfinished_setup }
     section("Numerals", "pattern") { numerals }
     section("Working", "component") { spinners }
   end
@@ -199,6 +200,18 @@ class Views::Styleguide::Index < Views::Base
     div(class: "rounded-lg border border-dashed border-line px-4 py-8 text-center") do
       p(class: "text-sm text-muted") { "Dashed means \"not a real thing\"" }
       p(class: "mt-1 text-xs text-faint") { "Derived views, empty states, and no-match placeholders." }
+    end
+  end
+
+  def unfinished_setup
+    render Views::UnfinishedSetup.new(
+      title: "Choose a library to finish setting up",
+      hint: "Sources can't use this endpoint until it has one."
+    ) do
+      select(class: "w-full rounded border border-line bg-void/60 px-3 py-2 text-sm text-fg outline-none focus:border-accent") do
+        option { "Choose a library…" }
+        option { "Documents" }
+      end
     end
   end
 
