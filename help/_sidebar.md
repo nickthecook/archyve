@@ -3,3 +3,5 @@
   - [Processing flow](processing.md)
   - [Inference](inference.md)
   - [Agents](agents.md)
+  - Endpoints
+  - [SharePoint](endpoints/sharepoint.md)

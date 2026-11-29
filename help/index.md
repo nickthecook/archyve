@@ -11,3 +11,5 @@ collections you can read and cites the documents it used.
 - [Access to Documents](access.md): how access to features and content are configured in Archyve
 - [Inference](inference.md): how Archyve uses language models
 - [Agents](agents.md): how Agents work, and how to access them
+- Endpoints
+  - [SharePoint](endpoints/sharepoint.md): how to connect Archyve to a SharePoint site.
