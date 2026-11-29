@@ -4,4 +4,4 @@
   - [Inference](inference.md)
   - [Agents](agents.md)
   - Endpoints
-  - [SharePoint](endpoints/sharepoint.md)
+    - [SharePoint](endpoints/sharepoint.md)
