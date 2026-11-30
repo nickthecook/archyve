@@ -20,7 +20,7 @@ class Views::Conversations::Show < Views::Base
     # searches, and streams again.
     turbo_stream_from(@conversation)
     render Views::Conversations::Transcript.new(conversation: @conversation, messages: @messages, editable: true)
-    composer
+    @conversation.locked? ? locked : composer
   end
 
   private
@@ -64,6 +64,16 @@ class Views::Conversations::Show < Views::Base
     div(class: "mt-10") do
       render Views::Conversations::ContextMeter.new(conversation: @conversation)
       ask
+    end
+  end
+
+  def locked
+    div(class: "mt-10 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line px-4 py-3 text-sm text-muted") do
+      div(class: "min-w-0") do
+        p { "An administrator has locked this chat, so nothing more can be asked in it." }
+        p(class: "mt-1 italic break-words") { @conversation.lock_reason } if @conversation.lock_reason
+      end
+      a(href: conversations_path, class: button_class(:quiet, "shrink-0")) { "Start a new chat" }
     end
   end
 

@@ -57,6 +57,53 @@ RSpec.describe "Settings::Reviews", :unauthenticated, type: :request do
       end
     end
 
+    context "when asking for answers in locked chats" do
+      let(:params) { { feedback: "", chat: "locked" } }
+      let(:locked) { create(:conversation, user: asker, locked_at: 1.day.ago) }
+
+      before do
+        create(:segment, message: create(:message, conversation: locked, position: 1), content: "Say something rude.")
+        create(:message, conversation: locked, role: "assistant", position: 2, completed_at: 1.minute.ago)
+          .tap { create(:segment, message: it, content: "Something rude.") }
+        request
+      end
+
+      it "shows them" do
+        expect(response.body).to include("Say something rude.")
+      end
+
+      it "marks them locked" do
+        expect(response.body).to include(%(aria-label="Locked"))
+      end
+
+      it "leaves out the unlocked ones" do
+        expect(response.body).not_to include("Who owns the bastion?")
+      end
+    end
+
+    context "when asking for answers in unlocked chats" do
+      let(:params) { { feedback: "", chat: "unlocked" } }
+
+      before do
+        conversation.update!(locked_at: 1.day.ago)
+        create(:message, conversation: create(:conversation, user: asker), role: "assistant", position: 2, completed_at: 1.minute.ago)
+          .tap { create(:segment, message: it, content: "Still talking.") }
+        request
+      end
+
+      it "shows them" do
+        expect(response.body).to include("Still talking.")
+      end
+
+      it "doesn't mark them locked" do
+        expect(response.body).not_to include(%(aria-label="Locked"))
+      end
+
+      it "leaves out the locked ones" do
+        expect(response.body).not_to include("Who owns the bastion?")
+      end
+    end
+
     context "when asking for failed answers" do
       let(:params) { { feedback: "", outcome: "failed" } }
 
@@ -188,6 +235,29 @@ RSpec.describe "Settings::Reviews", :unauthenticated, type: :request do
 
     it "offers no way to change the feedback" do
       expect(response.body).not_to include(conversation_message_feedback_path(conversation, answer))
+    end
+
+    it "offers to lock it" do
+      expect(response.body).to include(">Lock</button>")
+    end
+
+    it "asks why" do
+      expect(response.body).to include(%(name="reason"))
+    end
+
+    context "when it is locked" do
+      let(:conversation) do
+        create(:conversation, user: asker, title: "Rotating credentials", locked_at: 1.day.ago,
+          locked_by: create(:user, :admin, email_address: "locker@example.com"), lock_reason: "Went off the rails.")
+      end
+
+      it "offers to unlock it" do
+        expect(response.body).to include(">Unlock</button>")
+      end
+
+      it "says who locked it and why" do
+        expect(response.body).to include("locker@example.com", "Went off the rails.")
+      end
     end
   end
 end

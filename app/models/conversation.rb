@@ -16,16 +16,28 @@ class Conversation < ApplicationRecord
   # Optional: the row can be nullified out from under a finished conversation
   # when an admin removes a model, and the transcript is still true.
   belongs_to :inference_model, optional: true
+  belongs_to :locked_by, class_name: "User", optional: true
 
   has_many :messages, -> { order(:position) }, dependent: :destroy, inverse_of: :conversation
 
   validates :scope, exclusion: { in: [nil] }
+  validates :lock_reason, length: { maximum: 500 }
+
+  # A refresh rather than a replace: the composer carries an authenticity token, which has to be the owner's.
+  after_update_commit -> { broadcast_refresh_to(self) }, if: :saved_change_to_locked_at?
 
   scope :for, ->(user) { where(user:) }
   scope :recent, -> { order(updated_at: :desc) }
+  scope :locked, -> { where.not(locked_at: nil) }
   scope :answering, -> { where(id: Message.assistant.where(completed_at: nil).select(:conversation_id)) }
 
   def answering? = messages.assistant.exists?(completed_at: nil)
+
+  def locked? = locked_at.present?
+
+  def lock!(by:, reason: nil) = update!(locked_at: Time.current, locked_by: by, lock_reason: reason.presence)
+
+  def unlock! = update!(locked_at: nil, locked_by: nil, lock_reason: nil)
 
   # nil means All — the same convention the wire format uses when it omits the
   # parameter. Built per call rather than memoized: a conversation object can

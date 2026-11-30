@@ -342,6 +342,20 @@ RSpec.describe "Conversations", type: :request do
         expect(response.body).to include("Ask Archivist about your whole archive…")
       end
 
+      context "and an admin has locked it" do
+        before { conversation.update!(locked_at: 1.day.ago, lock_reason: "Went off the rails.") }
+
+        it "says it is locked, and why" do
+          request
+          expect(response.body).to include("An administrator has locked this chat", "Went off the rails.")
+        end
+
+        it "offers nowhere to ask" do
+          request
+          expect(response.body).not_to include(conversation_messages_path(conversation))
+        end
+      end
+
       context "and its agent has since been switched off" do
         before { Agent.archivist.update!(access_mode: "nobody") }
 
@@ -600,6 +614,19 @@ RSpec.describe "Conversations", type: :request do
         request
         question = conversation.messages.user.last
         expect(response).to redirect_to(conversation_path(conversation, anchor: "message_#{question.id}"))
+      end
+    end
+
+    context "when an admin has locked it" do
+      let(:conversation) { create(:conversation, user: current_user, locked_at: 1.day.ago) }
+
+      it "adds nothing" do
+        expect { request }.not_to change(Message, :count)
+      end
+
+      it "says why" do
+        request
+        expect(flash[:alert]).to eq("This chat is locked. Start a new chat to keep going.")
       end
     end
 

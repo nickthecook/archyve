@@ -90,6 +90,8 @@ Rails.application.routes.draw do
     # Every answer and what was said about it, without saying who asked.
     get "review", to: "reviews#index"
     get "review/chats/:id", to: "reviews#show", as: :review_chat
+    post "review/chats/:id/lock", to: "chat_locks#create", as: :review_chat_lock
+    delete "review/chats/:id/lock", to: "chat_locks#destroy"
     resources :users, except: [:show] do
       resources :collection_grants, only: [:create, :destroy], controller: "user_grants", defaults: { kind: "collection" }
       resources :source_grants, only: [:create, :destroy], controller: "user_grants", defaults: { kind: "source" }

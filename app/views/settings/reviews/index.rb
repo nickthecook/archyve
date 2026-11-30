@@ -41,11 +41,24 @@ class Views::Settings::Reviews::Index < Views::Base
       href: settings_review_chat_path(answer.conversation, anchor: Views::Conversations::Message.answer_dom_id(answer)),
       class: "flex flex-col gap-2 rounded-lg border border-line bg-ink/40 px-4 py-3 hover:border-line-2 transition-colors"
     ) do
-      p(class: "line-clamp-2 text-sm font-medium text-fg break-words") { turn.question&.text.to_s.truncate(300) }
+      div(class: "flex items-start gap-3") do
+        p(class: "line-clamp-2 min-w-0 flex-1 text-sm font-medium text-fg break-words") { turn.question&.text.to_s.truncate(300) }
+        lock_icon if answer.conversation.locked?
+      end
       answered(answer)
       feedback(answer.feedback)
       p(class: "font-mono text-[0.7rem] text-faint tabular-nums") do
         plain [ago(answer.created_at), answer.inference_model&.label].compact.join(" · ")
+      end
+    end
+  end
+
+  def lock_icon
+    span(class: "shrink-0 pt-0.5 text-faint", title: "Locked") do
+      svg(width: "14", height: "14", viewbox: "0 0 24 24", fill: "none", stroke: "currentColor", stroke_width: "1.8",
+        stroke_linecap: "round", stroke_linejoin: "round", role: "img", aria_label: "Locked") do |s|
+        s.rect(x: "3", y: "11", width: "18", height: "11", rx: "2")
+        s.path(d: "M7 11V7a5 5 0 0 1 10 0v4")
       end
     end
   end

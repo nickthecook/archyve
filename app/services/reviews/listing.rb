@@ -22,7 +22,12 @@ module Reviews
         },
         narrow: ->(rows, value) { FEEDBACK.fetch(value).call(rows) }),
       Filter.new(param: "outcome", label: "Outcome", options: -> { [["answered", "Answered"], ["failed", "Failed"]] },
-        narrow: ->(rows, value) { value == "failed" ? rows.where.not(error: nil) : rows.where(error: nil) })
+        narrow: ->(rows, value) { value == "failed" ? rows.where.not(error: nil) : rows.where(error: nil) }),
+      Filter.new(param: "chat", label: "Chat", blank: "Locked or unlocked", options: -> { [["locked", "Locked"], ["unlocked", "Unlocked"]] },
+        narrow: ->(rows, value) {
+          locked = Conversation.locked.select(:id)
+          value == "locked" ? rows.where(conversation_id: locked) : rows.where.not(conversation_id: locked)
+        })
     ].freeze
 
     # Each answer with the question it answered, which Chat::Ask always writes

@@ -14,6 +14,8 @@ class MessagesController < ApplicationController
   # question puts the answer where it is about to stream in, directly below it.
   def create
     conversation = Current.user.conversations.find(params[:conversation_id])
+    return redirect_to conversation_path(conversation), alert: "This chat is locked. Start a new chat to keep going." if conversation.locked?
+
     question = params[:message].to_s.strip
     asked = Chat::Ask.call(conversation, question, model: chosen_model) if question.present?
 

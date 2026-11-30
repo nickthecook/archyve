@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_28_120000) do
+ActiveRecord::Schema[8.1].define(version: 2026_11_29_120000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "vector"
@@ -186,8 +186,12 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_28_120000) do
     t.datetime "updated_at", null: false
     t.bigint "user_id", null: false
     t.bigint "agent_id", null: false
+    t.datetime "locked_at"
+    t.bigint "locked_by_id"
+    t.text "lock_reason"
     t.index ["agent_id"], name: "index_conversations_on_agent_id"
     t.index ["inference_model_id"], name: "index_conversations_on_inference_model_id"
+    t.index ["locked_by_id"], name: "index_conversations_on_locked_by_id"
     t.index ["user_id"], name: "index_conversations_on_user_id"
   end
 
@@ -240,6 +244,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_28_120000) do
     t.string "access_error"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.datetime "throttled_until"
     t.index ["name"], name: "index_endpoints_on_name", unique: true
     t.index ["type"], name: "index_endpoints_on_type"
   end
@@ -507,6 +512,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_28_120000) do
   add_foreign_key "conversations", "agents"
   add_foreign_key "conversations", "inference_models", on_delete: :nullify
   add_foreign_key "conversations", "users"
+  add_foreign_key "conversations", "users", column: "locked_by_id", on_delete: :nullify
   add_foreign_key "documents", "source_syncs", column: "last_seen_sync_id", on_delete: :nullify
   add_foreign_key "documents", "source_syncs", on_delete: :nullify
   add_foreign_key "documents", "sources"
