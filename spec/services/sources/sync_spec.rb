@@ -348,6 +348,23 @@ RSpec.describe Sources::Sync do
         expect(result.response_stats).to eq("200" => 1, "404" => 1, "timeout" => 1)
       end
 
+      context "with containers the walk listed" do
+        before do
+          allow(source).to receive(:each_item) do |run|
+            run.items.create!(external_id: "https://site/a", disposition: :ok, status_code: 200)
+            run.items.create!(external_id: "folder:Policies", disposition: :listed)
+          end
+        end
+
+        it "leaves them out of the roll-up" do
+          expect(result.response_stats).to eq("200" => 1)
+        end
+
+        it "reaps them" do
+          expect(result.items.pluck(:external_id)).to be_empty
+        end
+      end
+
       # A failure is a question about a document over time — "this page has
       # failed every scan for a week" — which the histogram cannot answer.
       it "reaps the cleanly resolved rows and keeps the rest" do
@@ -764,6 +781,54 @@ RSpec.describe Sources::Sync do
       end
     end
 
+    # A walk through folders with nothing eligible in them yields nothing, so
+    # the per-item checks alone would never see it.
+    describe "a source checking in between items" do
+      let(:checked_in) { [] }
+
+      before do
+        allow(source).to receive(:resumable_scan?).and_return(true)
+        allow(source).to receive(:each_item) do |run, &block|
+          run.checkpoint!
+          checked_in << true
+          block.call(Source::Item.new(external_id: "one.md", version: "v1", title: "one.md",
+            content_type: "text/markdown"))
+        end
+      end
+
+      context "when the budget has run out" do
+        before { stub_const("#{described_class}::BUDGET", 0.seconds) }
+
+        it "pauses there" do
+          expect(result.status).to eq("paused")
+        end
+
+        it "stops the source before its next item" do
+          expect(result.found_count).to eq(0)
+        end
+      end
+
+      context "when the run has been retired" do
+        before do
+          stub_const("#{described_class}::PROGRESS_INTERVAL", 0.seconds)
+          allow(source.syncs).to receive(:create!).and_wrap_original do |original, *args|
+            original.call(*args).tap { |run| run.update!(status: "failed", finished_at: Time.current) }
+          end
+        end
+
+        it "stands down there" do
+          result
+          expect(checked_in).to be_empty
+        end
+      end
+
+      context "with budget to spare" do
+        it "carries on" do
+          expect(result.found_count).to eq(1)
+        end
+      end
+    end
+
     describe "resuming a paused scan" do
       subject(:resumed) { described_class.new(source.reload).call }
 
@@ -808,6 +873,41 @@ RSpec.describe Sources::Sync do
       it "keeps the documents the earlier pass reconciled" do
         resumed
         expect(source.documents.where(status: "removed")).to be_empty
+      end
+    end
+
+    context "when the endpoint throttles the scan" do
+      before do
+        write("one.md")
+        allow(source).to receive(:each_item) do |&block|
+          block.call(Source::Item.new(external_id: "one.md", version: "v1", title: "one.md",
+            content_type: "text/markdown"))
+          raise Http::Throttled, 30
+        end
+      end
+
+      context "with a source that cannot resume where it left off" do
+        it "fails the run" do
+          expect { result }.to raise_error(Http::Throttled)
+          expect(source.syncs.sole.status).to eq("failed")
+        end
+      end
+
+      context "with a source that can resume" do
+        before { allow(source).to receive(:resumable_scan?).and_return(true) }
+
+        it "pauses the run to wait out the throttle" do
+          expect(result.status).to eq("paused")
+        end
+
+        it "keeps the counts it got to" do
+          expect(result.created_count).to eq(1)
+        end
+
+        it "tombstones nothing" do
+          create(:document, source:, external_id: "unreached.md", status: "processed")
+          expect(result.removed_count).to eq(0)
+        end
       end
     end
 

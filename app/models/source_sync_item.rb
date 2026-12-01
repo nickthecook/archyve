@@ -26,6 +26,7 @@ class SourceSyncItem < ApplicationRecord
   #   forbidden          the source answered 401 or 403 — not ours to hold
   #   nothing_readable   fetched and parsed to nothing worth keeping
   #   out_of_scope       fetched for its links, but not ours to keep
+  #   listed             a container whose children were enumerated
   enum :disposition, {
     failed: "failed",
     ok: "ok",
@@ -37,7 +38,8 @@ class SourceSyncItem < ApplicationRecord
     robots_excluded: "robots_excluded",
     forbidden: "forbidden",
     nothing_readable: "nothing_readable",
-    out_of_scope: "out_of_scope"
+    out_of_scope: "out_of_scope",
+    listed: "listed"
   }, validate: { allow_nil: true }
 
   # Whether the source gave us a definite answer about this item.
@@ -61,7 +63,7 @@ class SourceSyncItem < ApplicationRecord
   # a large site clears it comfortably — and would then destroy exactly those
   # pages' chunks without the second.
   CONCLUSIVE_DISPOSITIONS = %w[
-    ok not_found redirected robots_excluded nothing_readable out_of_scope forbidden
+    ok not_found redirected robots_excluded nothing_readable out_of_scope forbidden listed
   ].freeze
 
   scope :pending, -> { where(disposition: nil) }
@@ -85,9 +87,11 @@ class SourceSyncItem < ApplicationRecord
   CODE_DISPOSITIONS = %w[ok not_found server_error redirected].freeze
 
   # How the run's items resolved, for the summary `SourceSync#response_stats`
-  # keeps once the rows themselves are reaped.
+  # keeps once the rows themselves are reaped. Listed containers are the walk's
+  # bookkeeping, not items, and would read as URLs visited.
   def self.histogram
-    resolved.group(:disposition, :status_code).count.each_with_object(Hash.new(0)) do |((disposition, code), count), stats|
+    counts = resolved.where.not(disposition: :listed).group(:disposition, :status_code).count
+    counts.each_with_object(Hash.new(0)) do |((disposition, code), count), stats|
       key = code if CODE_DISPOSITIONS.include?(disposition) && code
       stats[key&.to_s || disposition] += count
     end

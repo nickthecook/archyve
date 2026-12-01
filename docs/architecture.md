@@ -716,7 +716,11 @@ general rather than crawler-specific:
   `[source_sync_id, external_id]` does the deduplication so no in-memory seen-set
   has to. Rolled into `source_syncs.response_stats` at terminal status and then
   reaped, except for the failures, which are a question about a document over
-  time.
+  time. `Sources::Sharepoint` keeps its folder queue here the same way: pending
+  rows are folders still to list, and `listed` rows stay out of the histogram.
+  It calls `run.checkpoint!` between folders, so a stretch of folders yielding
+  nothing still honours the budget and the heartbeat. A resumable scan that
+  hits an endpoint's 429 pauses rather than failing.
 - **`authoritative_scan?(run)` gates tombstoning.** Absence from a listing means
   deleted; absence from a crawl means *not reached*. It takes the run because
   the answer is a property of the pass — for the crawler, whether the frontier

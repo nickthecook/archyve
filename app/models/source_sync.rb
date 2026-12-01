@@ -36,6 +36,11 @@ class SourceSync < ApplicationRecord
     stopped: "stopped"
   }, default: "running"
 
+  # Set by Sources::Sync for the length of a pass; may end the pass by `throw`.
+  attr_writer :checkpoint
+
+  def checkpoint! = @checkpoint&.call
+
   # The scan is over, one way or another. Its counts will not move again.
   TERMINAL_STATUSES = %w[completed failed stopped].freeze
 

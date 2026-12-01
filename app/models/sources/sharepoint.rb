@@ -7,9 +7,9 @@ module Sources
   # reporting only what changed. Identity is Graph's item id, which survives a
   # move or rename, so neither costs a re-ingest.
   class Sharepoint < Source
-    MAX_DIRECTORIES = 2_000
-
-    TooManyDirectoriesError = Class.new(StandardError)
+    # Folder rows share the run's items with Sync's failure rows, which are keyed
+    # by Graph item id.
+    FOLDER_ROW = "folder:".freeze
 
     # Folders are paths from the root of the endpoint's library: what was
     # picked, never its expansion, as with Sources::Nextcloud.
@@ -23,6 +23,7 @@ module Sources
 
     def self.endpoint_type = Endpoints::Sharepoint
     def self.supports_sync? = true
+    def self.resumable_scan? = true
     def self.user_creatable? = true
     def self.filters_extensions? = true
     def self.user_accessible_links? = true
@@ -57,26 +58,21 @@ module Sources
       Catalogue.new(library:, at: here, directories: [], error: "#{e.class}: #{e.message}")
     end
 
-    def each_item(_run = nil)
-      return enum_for(:each_item) unless block_given?
+    # The run's pending folder rows are its position. A folder is marked listed
+    # only once all its files are handed over, so a pass broken off part-way
+    # through one lists it again on the next.
+    def each_item(run)
+      return enum_for(:each_item, run) unless block_given?
 
-      seen = Set.new
-      queue = selected_folders.dup
-      listed = 0
+      enqueue_folders(run, selected_folders)
 
-      while (directory = queue.shift)
-        next unless seen.add?("dir:#{directory}")
+      while (row = run.items.pending.order(:id).first)
+        run.checkpoint!
+        entries = graph.list(drive_id, row.external_id.delete_prefix(FOLDER_ROW))
+        enqueue_folders(run, entries.select(&:directory?).map(&:path))
 
-        listed += 1
-        raise TooManyDirectoriesError, "#{name} spans more than #{MAX_DIRECTORIES} folders" if listed > MAX_DIRECTORIES
-
-        graph.list(drive_id, directory).each do |entry|
-          next queue.push(entry.path) if entry.directory?
-          next unless eligible?(entry)
-          next unless seen.add?(entry.id)
-
-          yield item_for(entry)
-        end
+        unreconciled_files(run, entries).each { |entry| yield item_for(entry) }
+        row.listed!
       end
     end
 
@@ -96,6 +92,22 @@ module Sources
       return entry unless entry.is_a?(String)
 
       entry.strip.delete_prefix("/").delete_suffix("/").presence
+    end
+
+    # Seeded from the picks on every pass, so a folder picked mid-scan is still
+    # reached. Already-known folders are absorbed by the unique index.
+    def enqueue_folders(run, paths)
+      return if paths.empty?
+
+      rows = paths.map { |path| { external_id: "#{FOLDER_ROW}#{path}" } }
+      run.items.insert_all(rows, unique_by: [:source_sync_id, :external_id])
+    end
+
+    def unreconciled_files(run, entries)
+      files = entries.select { |entry| !entry.directory? && eligible?(entry) }
+      reconciled = documents.where(last_seen_sync: run, external_id: files.map(&:id)).pluck(:external_id).to_set
+
+      files.reject { |entry| reconciled.include?(entry.id) }
     end
 
     def eligible?(entry)

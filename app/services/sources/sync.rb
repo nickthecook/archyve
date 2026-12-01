@@ -122,29 +122,46 @@ module Sources
     #   :paused     the budget ran out first
     #   :abandoned  something retired this run while we were working
     #
-    # Each of the two early exits is a `break` rather than an exception: it
+    # Each of the two early exits is a `throw` rather than an exception: it
     # leaves `each_item` through the source's own `ensure`, which is where a
-    # resumable source persists the position it has reached. A pass that stands
-    # down still wants its crawl position kept — the work was done, it is only
-    # the run's bookkeeping that is no longer ours.
+    # resumable source persists the position it has reached, and no source's
+    # `rescue` can swallow it. A pass that stands down still wants its crawl
+    # position kept — the work was done, it is only the run's bookkeeping that
+    # is no longer ours.
+    #
+    # A source that does slow work between items calls `run.checkpoint!` there,
+    # or a stretch yielding nothing would outrun the budget and the heartbeat.
     def scan(run)
-      outcome = :drained
+      run.checkpoint = lambda do
+        stand_down_if_retired(run)
+        pause_if_out_of_budget
+      end
 
-      source.each_item(run) do |item|
-        # Checked before reconciling, not after: if we have been given up on,
-        # the cheapest thing to do is stop writing immediately.
-        unless record_progress(run)
-          outcome = :abandoned
-          break
-        end
+      outcome = catch(:end_pass) do
+        source.each_item(run) { |item| scan_item(item, run) }
+        :drained
+      end
 
+      Rails.logger.warn("Sync of source #{source.id} stood down: run #{run.id} was retired") if outcome == :abandoned
+
+      outcome
+    rescue Http::Throttled => e
+      # A source that restarts its enumeration would only start over; one that
+      # resumes waits out the endpoint's throttle across passes.
+      raise unless source.resumable_scan?
+
+      Rails.logger.info("Sync of source #{source.id} paused: #{e.message}")
+      :paused
+    end
+
+    def scan_item(item, run)
+      # Checked before reconciling, not after: if we have been given up on,
+      # the cheapest thing to do is stop writing immediately.
+      stand_down_if_retired(run)
+
+      begin
         counts[:found] += 1
         reconcile(item, run)
-
-        if out_of_budget?
-          outcome = :paused
-          break
-        end
       rescue StandardError => e
         # One bad item shouldn't cost us the other thousand: count it, log it,
         # keep scanning.
@@ -164,9 +181,15 @@ module Sources
         Rails.logger.error("Source #{source.id} failed on #{item.external_id}: #{e.class}: #{e.message}")
       end
 
-      Rails.logger.warn("Sync of source #{source.id} stood down: run #{run.id} was retired") if outcome == :abandoned
+      pause_if_out_of_budget
+    end
 
-      outcome
+    def stand_down_if_retired(run)
+      throw :end_pass, :abandoned unless record_progress(run)
+    end
+
+    def pause_if_out_of_budget
+      throw :end_pass, :paused if out_of_budget?
     end
 
     # Against the run rather than in memory: tombstoning happens on whichever pass

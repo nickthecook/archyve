@@ -48,7 +48,10 @@ RSpec.describe Sources::Sharepoint do
   end
 
   describe "#each_item" do
-    let(:result) { source.each_item.to_a }
+    subject(:source) { create(:sharepoint_source, endpoint:, folders:) }
+
+    let(:run) { create(:source_sync, source:, finished_at: nil) }
+    let(:result) { source.each_item(run).to_a }
 
     before do
       stub_graph_get(stubs, "drives/drive-1/root:/Policies:/children", value: [
@@ -118,6 +121,56 @@ RSpec.describe Sources::Sharepoint do
       end
 
       it { expect { result }.to raise_error(Endpoints::Sharepoint::Error, /itemNotFound/) }
+    end
+
+    context "once the walk is done" do
+      it "leaves every folder it reached listed" do
+        result
+        expect(run.items.pluck(:external_id, :disposition)).to contain_exactly(
+          ["folder:Policies", "listed"], ["folder:Policies/2026", "listed"]
+        )
+      end
+    end
+
+    context "when resuming a run that has listed some folders" do
+      before do
+        run.items.create!(external_id: "folder:Policies", disposition: :listed)
+        run.items.create!(external_id: "folder:Policies/2026")
+      end
+
+      it "lists only the folders still pending" do
+        expect(result.map(&:title)).to eq(["travel.docx"])
+      end
+    end
+
+    context "when resuming part-way through a folder" do
+      before { create(:document, source:, external_id: "file-handbook.pdf", last_seen_sync: run) }
+
+      it "passes over the files this run already reconciled" do
+        expect(result.map(&:title)).to eq(["travel.docx"])
+      end
+    end
+
+    context "with a pass that ends between folders" do
+      before { run.checkpoint = -> { throw :end_pass } }
+
+      it "leaves the folder it had not started pending" do
+        catch(:end_pass) { result }
+        expect(run.items.pending.pluck(:external_id)).to eq(["folder:Policies"])
+      end
+    end
+
+    context "with a folder picked after the run began" do
+      before do
+        run.items.create!(external_id: "folder:Policies", disposition: :listed)
+        run.items.create!(external_id: "folder:Policies/2026", disposition: :listed)
+        source.update!(folders: ["Policies", "Forms"])
+        stub_graph_get(stubs, "drives/drive-1/root:/Forms:/children", value: [graph_file("leave.pdf")])
+      end
+
+      it "still reaches it" do
+        expect(result.map(&:title)).to eq(["leave.pdf"])
+      end
     end
   end
 
