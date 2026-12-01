@@ -160,6 +160,27 @@ RSpec.describe "Documents", type: :request do
         expect(response.body).to include('progress-terminal-value="true"')
       end
     end
+
+    describe "the upload form's OCR choice" do
+      let(:status) { "processed" }
+
+      it "is offered" do
+        request
+        expect(response.body).to include('name="ocr"')
+      end
+
+      context "when the deployment disables OCR" do
+        before do
+          allow(ENV).to receive(:fetch).and_call_original
+          allow(ENV).to receive(:fetch).with("ARCHYVE_DISABLE_OCR", nil).and_return("true")
+        end
+
+        it "is not offered" do
+          request
+          expect(response.body).not_to include('name="ocr"')
+        end
+      end
+    end
   end
 
   describe "GET /documents/:id" do

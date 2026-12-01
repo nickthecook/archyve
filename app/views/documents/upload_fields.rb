@@ -42,7 +42,7 @@ class Views::Documents::UploadFields < Components::Base
         button(type: "submit", class: SUBMIT) { "Upload" }
       end
       dropzone
-      ocr_choice
+      ocr_choice if Source.ocr_allowed?
     end
   end
 

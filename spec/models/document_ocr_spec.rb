@@ -30,5 +30,18 @@ RSpec.describe Document, "OCR" do
         expect(document.ocr?).to be(false)
       end
     end
+
+    context "when the deployment disables OCR" do
+      before do
+        allow(ENV).to receive(:fetch).and_call_original
+        allow(ENV).to receive(:fetch).with("ARCHYVE_DISABLE_OCR", nil).and_return("true")
+      end
+
+      let(:choice) { true }
+
+      it "overrides the uploader's answer" do
+        expect(document.ocr?).to be(false)
+      end
+    end
   end
 end

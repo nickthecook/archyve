@@ -128,7 +128,11 @@ class Document < ApplicationRecord
   # they follow. A manual upload stores an explicit answer instead, because the
   # person uploading was asked one file at a time and their answer has to
   # survive a reprocess months later.
-  def ocr? = ocr.nil? ? source.ocr? : ocr
+  def ocr?
+    return false unless Source.ocr_allowed?
+
+    ocr.nil? ? source.ocr? : ocr
+  end
 
   def external_url = source.user_accessible_links? ? source.document_url(self) : nil
 

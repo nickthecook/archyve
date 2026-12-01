@@ -38,4 +38,20 @@ RSpec.describe Source, "OCR" do
       end
     end
   end
+
+  context "when the deployment disables OCR" do
+    before do
+      allow(ENV).to receive(:fetch).and_call_original
+      allow(ENV).to receive(:fetch).with("ARCHYVE_DISABLE_OCR", nil).and_return("true")
+    end
+
+    it "is off even where the source asked for it" do
+      source.update!(ocr: true)
+      expect(source.ocr?).to be(false)
+    end
+
+    it "stops offering the choice" do
+      expect(source.supports_ocr?).to be(false)
+    end
+  end
 end

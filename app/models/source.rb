@@ -85,6 +85,10 @@ class Source < ApplicationRecord
     ENV.fetch("ARCHYVE_MAX_FILE_SIZE_MB", "100").to_i.megabytes
   end
 
+  def self.ocr_allowed?
+    !ActiveModel::Type::Boolean.new.cast(ENV.fetch("ARCHYVE_DISABLE_OCR", nil))
+  end
+
   # Concrete source types, in the order they should be offered in the UI.
   # Listed explicitly rather than found via `descendants` because Zeitwerk only
   # loads a subclass once something references it — in development that list is
@@ -385,7 +389,7 @@ class Source < ApplicationRecord
 
   def current_reprocess = reprocesses.running.first
   def resumable_scan? = self.class.resumable_scan?
-  def supports_ocr? = self.class.supports_ocr?
+  def supports_ocr? = self.class.supports_ocr? && Source.ocr_allowed?
   def filters_extensions? = self.class.filters_extensions?
   def endpoint_type = self.class.endpoint_type
   def feeds_collections? = self.class.feeds_collections?

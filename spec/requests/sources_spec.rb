@@ -249,6 +249,23 @@ RSpec.describe "Sources", type: :request do
         get new_source_path(type: "Sources::Folder")
         expect(response).to have_http_status(:ok)
       end
+
+      it "offers OCR" do
+        get new_source_path(type: "Sources::Folder")
+        expect(response.body).to include('name="source[ocr]"')
+      end
+
+      context "when the deployment disables OCR" do
+        before do
+          allow(ENV).to receive(:fetch).and_call_original
+          allow(ENV).to receive(:fetch).with("ARCHYVE_DISABLE_OCR", nil).and_return("true")
+        end
+
+        it "does not offer OCR" do
+          get new_source_path(type: "Sources::Folder")
+          expect(response.body).not_to include('name="source[ocr]"')
+        end
+      end
     end
 
     context "with a type that needs an endpoint" do
