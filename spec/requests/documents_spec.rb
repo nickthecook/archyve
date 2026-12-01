@@ -579,7 +579,7 @@ RSpec.describe "Documents", type: :request do
 
       it "says where to delete it instead" do
         request
-        expect(flash[:alert]).to include("Remove it there")
+        expect(flash[:alert]).to include("Remove it from that system")
       end
     end
 

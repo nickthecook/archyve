@@ -57,11 +57,6 @@ class UnsortedController < ApplicationController
     notice = "Deleted #{purged} #{'document'.pluralize(purged)}."
     return notice if fed.zero?
 
-    fed_note = if fed == 1
-      "1 is fed by a source — remove it from that system and sync again."
-    else
-      "#{fed} are fed by a source — remove them from that system and sync again."
-    end
-    "#{notice} #{fed_note}"
+    "#{notice} #{fed} #{fed == 1 ? 'is' : 'are'} fed by a source — #{Document.unpurgeable_remedy(fed)}."
   end
 end

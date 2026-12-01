@@ -153,6 +153,10 @@ class Document < ApplicationRecord
   # the source; a tombstone has already left the source and won't come back.
   def purgeable? = removed? || !source.supports_sync?
 
+  def self.unpurgeable_remedy(count)
+    "remove #{count == 1 ? 'it' : 'them'} from that system and sync again"
+  end
+
   # Live-update the show page as the pipeline advances. Broadcast synchronously
   # from whatever updated the status (the job), not *_later — see the streaming
   # notes in the architecture: async broadcasts race and arrive out of order.

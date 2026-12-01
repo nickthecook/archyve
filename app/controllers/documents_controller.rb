@@ -96,7 +96,7 @@ class DocumentsController < ApplicationController
   # Says where the deletion has to happen instead, because "can't delete this"
   # on its own reads as a permissions problem when it isn't one.
   def purge_refusal(document)
-    "“#{document.title}” is fed by #{document.source.name}. Remove it from that system and sync again."
+    "“#{document.title}” is fed by #{document.source.name}. #{Document.unpurgeable_remedy(1).upcase_first}."
   end
 
   # Uploading bytes the archive already holds doesn't re-ingest them, and may
