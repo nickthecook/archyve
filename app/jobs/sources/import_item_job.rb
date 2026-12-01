@@ -18,6 +18,7 @@ module Sources
 
     # Past this, the document is marked failed and the next scan picks it up.
     THROTTLED_ATTEMPTS = 25
+    THROTTLE_SPREAD = 15
 
     def perform(document, version)
       return abandon(document) if document.source_sync&.stopped?
@@ -60,7 +61,9 @@ module Sources
     end
 
     # Everything one 429 held back would otherwise come back in the same second.
-    def spread(seconds) = seconds * (1 + rand)
+    # Kept well inside the scheduler's tick, so imports reach the reopened
+    # endpoint before a paused scan does.
+    def spread(seconds) = seconds + (rand * THROTTLE_SPREAD)
 
     # A document the stopped run created has no bytes and would sit `pending`
     # forever; the next scan recreates it. One it was updating still holds its

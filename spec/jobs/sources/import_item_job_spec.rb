@@ -139,8 +139,8 @@ RSpec.describe Sources::ImportItemJob do
         allow(job).to receive(:rand).and_return(0.5)
       end
 
-      it "reschedules itself for after the server's wait" do
-        expect { result }.to have_enqueued_job(described_class).with(document, version).at(45.seconds.from_now)
+      it "reschedules itself for just after the server's wait" do
+        expect { result }.to have_enqueued_job(described_class).with(document, version).at(37.5.seconds.from_now)
       end
 
       it "leaves the document pending" do

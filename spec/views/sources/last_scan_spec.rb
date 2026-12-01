@@ -147,6 +147,15 @@ RSpec.describe Views::Sources::LastScan do
       end
     end
 
+    context "with the pipeline behind" do
+      before do
+        stub_const("SourceSync::BACKLOG_LIMIT", 1)
+        create(:document, source:, source_sync: source.latest_sync, status: "pending")
+      end
+
+      it { expect(result).to include("waiting for processing to catch up") }
+    end
+
     context "with a throttle that has run out" do
       before { source.endpoint.update_columns(throttled_until: 1.second.ago) }
 

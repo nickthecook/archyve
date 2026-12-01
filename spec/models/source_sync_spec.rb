@@ -80,6 +80,43 @@ RSpec.describe SourceSync do
     end
   end
 
+  describe "#backlogged?" do
+    let(:result) { sync.backlogged? }
+
+    before { stub_const("SourceSync::BACKLOG_LIMIT", 2) }
+
+    context "with fewer documents in the pipeline than the limit" do
+      before { create(:document, source: source, source_sync: sync, status: "pending") }
+
+      it { expect(result).to be(false) }
+    end
+
+    context "with the limit reached" do
+      before do
+        create(:document, source: source, source_sync: sync, status: "pending")
+        create(:document, source: source, source_sync: sync, status: "processing")
+      end
+
+      it { expect(result).to be(true) }
+    end
+
+    context "with the limit reached only by finished documents" do
+      before { create_list(:document, 2, source: source, source_sync: sync, status: "processed") }
+
+      it { expect(result).to be(false) }
+    end
+
+    context "with the limit reached only by counting documents that stopped moving" do
+      before do
+        create(:document, source: source, source_sync: sync, status: "pending")
+        create(:document, source: source, source_sync: sync, status: "pending",
+          updated_at: (SourceSync::STALL_AFTER + 1.minute).ago)
+      end
+
+      it { expect(result).to be(false) }
+    end
+  end
+
   describe "#duration" do
     context "with a finished run" do
       subject(:sync) do

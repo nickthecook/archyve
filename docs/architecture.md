@@ -720,7 +720,9 @@ general rather than crawler-specific:
   rows are folders still to list, and `listed` rows stay out of the histogram.
   It calls `run.checkpoint!` between folders, so a stretch of folders yielding
   nothing still honours the budget and the heartbeat. A resumable scan that
-  hits an endpoint's 429 pauses rather than failing.
+  hits an endpoint's 429 pauses rather than failing. It also pauses once
+  `SourceSync::BACKLOG_LIMIT` of its documents are still pending or processing,
+  so listing can't hold the endpoint's quota while imports wait for it.
 - **`authoritative_scan?(run)` gates tombstoning.** Absence from a listing means
   deleted; absence from a crawl means *not reached*. It takes the run because
   the answer is a property of the pass — for the crawler, whether the frontier

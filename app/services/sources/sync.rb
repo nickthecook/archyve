@@ -119,7 +119,7 @@ module Sources
     #
     #   :drained    the source ran out of items — the only complete view of it,
     #               and so the only one allowed to tombstone
-    #   :paused     the budget ran out first
+    #   :paused     the budget ran out, or the pipeline fell behind
     #   :abandoned  something retired this run while we were working
     #
     # Each of the two early exits is a `throw` rather than an exception: it
@@ -134,7 +134,7 @@ module Sources
     def scan(run)
       run.checkpoint = lambda do
         stand_down_if_retired(run)
-        pause_if_out_of_budget
+        pause_if_due(run)
       end
 
       outcome = catch(:end_pass) do
@@ -181,15 +181,17 @@ module Sources
         Rails.logger.error("Source #{source.id} failed on #{item.external_id}: #{e.class}: #{e.message}")
       end
 
-      pause_if_out_of_budget
+      pause_if_due(run)
     end
 
     def stand_down_if_retired(run)
       throw :end_pass, :abandoned unless record_progress(run)
     end
 
-    def pause_if_out_of_budget
-      throw :end_pass, :paused if out_of_budget?
+    # A backlogged scan pauses rather than listing on: imports need the same
+    # endpoint quota, and a scan that keeps it leaves the pipeline idle.
+    def pause_if_due(run)
+      throw :end_pass, :paused if out_of_budget? || (source.resumable_scan? && run.backlogged?)
     end
 
     # Against the run rather than in memory: tombstoning happens on whichever pass

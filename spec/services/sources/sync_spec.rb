@@ -707,6 +707,45 @@ RSpec.describe Sources::Sync do
       end
     end
 
+    describe "a scan that gets ahead of the pipeline" do
+      before do
+        write("one.md")
+        write("two.md")
+        stub_const("SourceSync::BACKLOG_LIMIT", 1)
+      end
+
+      context "with a source that cannot resume where it left off" do
+        it "is never interrupted" do
+          expect(result.status).to eq("completed")
+        end
+      end
+
+      context "with a source that can resume" do
+        before { make_resumable(%w[one.md two.md]) }
+
+        it "pauses the run" do
+          expect(result.status).to eq("paused")
+        end
+
+        it "stops after the item that filled the backlog" do
+          expect(result.found_count).to eq(1)
+        end
+
+        context "once the pipeline has caught up" do
+          subject(:resumed) { described_class.new(source.reload).call }
+
+          before do
+            sync.call
+            source.documents.update_all(status: "processed")
+          end
+
+          it "carries on where it left off" do
+            expect(resumed.found_count).to eq(2)
+          end
+        end
+      end
+    end
+
     describe "counts while a pass is still running" do
       subject(:observed) do
         seen = []
