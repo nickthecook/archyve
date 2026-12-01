@@ -126,6 +126,34 @@ RSpec.describe Views::Sources::LastScan do
     end
   end
 
+  describe "a paused scan" do
+    let(:source) { create(:sharepoint_source) }
+
+    before { source.syncs.create!(started_at: 1.minute.ago, status: "paused") }
+
+    context "with its endpoint not throttled" do
+      it { expect(result).to include("paused between passes") }
+    end
+
+    context "with its endpoint throttled" do
+      before { source.endpoint.throttle_for!(240) }
+
+      it "says who asked us to wait" do
+        expect(result).to include("SharePoint asked us to slow down")
+      end
+
+      it "says roughly when it resumes" do
+        expect(result).to include("resuming in about 4 minutes")
+      end
+    end
+
+    context "with a throttle that has run out" do
+      before { source.endpoint.update_columns(throttled_until: 1.second.ago) }
+
+      it { expect(result).to include("paused between passes") }
+    end
+  end
+
   # A source that has quietly stopped pruning has to say so on its own page —
   # one permanently broken URL means it never gets a clean run again.
   describe "the withheld note" do

@@ -182,9 +182,17 @@ class Views::Sources::LastScan < Components::Base
     when "completed" then timed_label("completed in")
     when "failed" then timed_label("failed after")
     when "stopped" then timed_label("stopped after")
-    when "paused" then plain("scanning — paused between passes")
+    when "paused" then paused_label
     else plain("scanning…")
     end
+  end
+
+  def paused_label
+    wait = @source.endpoint&.throttle_remaining
+    return plain("scanning — paused between passes") unless wait
+
+    plain "paused — #{@source.endpoint.type_label} asked us to slow down, resuming in about " \
+          "#{distance_of_time_in_words(wait)}"
   end
 
   # Rounded off, because "1 day" is the part worth reading at a glance — but it
