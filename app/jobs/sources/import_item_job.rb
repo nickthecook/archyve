@@ -54,7 +54,7 @@ module Sources
     private
 
     def fail!(document, error)
-      document.update!(status: :failed) if document.persisted?
+      document.record_failure!(Ingestion::Outcome.classify(error, stage: :fetch)) if document.persisted?
       Rails.logger.error("ImportItemJob failed for document #{document.id}: #{error.class}: #{error.message}")
       raise error
     end

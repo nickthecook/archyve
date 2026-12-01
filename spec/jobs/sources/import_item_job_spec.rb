@@ -115,6 +115,16 @@ RSpec.describe Sources::ImportItemJob do
         expect { result }.to raise_error(Errno::ENOENT)
         expect(document.reload.status).to eq("failed")
       end
+
+      it "records the fetch as the stage that failed" do
+        expect { result }.to raise_error(Errno::ENOENT)
+        expect(document.reload.outcome_stage).to eq("fetch")
+      end
+
+      it "records the error behind it" do
+        expect { result }.to raise_error(Errno::ENOENT)
+        expect(document.reload.outcome_detail).to start_with("Errno::ENOENT:")
+      end
     end
 
     context "when the source throttles the read" do
@@ -148,6 +158,11 @@ RSpec.describe Sources::ImportItemJob do
         it "marks the document failed" do
           expect { result }.to raise_error(Http::Throttled)
           expect(document.reload.status).to eq("failed")
+        end
+
+        it "records the source as unreachable" do
+          expect { result }.to raise_error(Http::Throttled)
+          expect(document.reload.outcome_kind).to eq("unreachable")
         end
       end
     end

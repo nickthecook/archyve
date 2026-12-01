@@ -28,7 +28,7 @@ module Ingestion
     # Where the pipeline was, in the order the job runs them. `nil` is allowed
     # and means it happened outside all of them — a database write, say — which
     # is worth being able to tell apart from extraction.
-    STAGES = %w[extract chunk embed store].freeze
+    STAGES = %w[fetch extract chunk embed store].freeze
 
     # Nothing usable came out; the document is `failed`. Split by what the
     # reader would have to *do*, not by which library raised: `unreachable` is
@@ -84,7 +84,7 @@ module Ingestion
       when Embeddings::Embed::DimensionMismatch then "dimension_mismatch"
       when *ruby_llm_unreachable then "unreachable"
       when *ruby_llm_misconfigured then "not_configured"
-      when Faraday::ConnectionFailed, Faraday::TimeoutError then "unreachable"
+      when Http::Throttled, Faraday::ConnectionFailed, Faraday::TimeoutError then "unreachable"
       else "internal"
       end
     end

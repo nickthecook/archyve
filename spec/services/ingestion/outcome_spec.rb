@@ -22,6 +22,14 @@ RSpec.describe Ingestion::Outcome do
       end
     end
 
+    context "when a source kept throttling us" do
+      let(:error) { Http::Throttled.new(30) }
+
+      it "is unreachable" do
+        expect(failure.kind).to eq("unreachable")
+      end
+    end
+
     context "when the embedding server rejected our credentials" do
       let(:error) { RubyLLM::UnauthorizedError.new("bad key") }
 
