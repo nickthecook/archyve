@@ -18,6 +18,10 @@ class Document < ApplicationRecord
   # sources attach whatever they fetched so the pipeline has one input shape.
   has_one_attached :file
 
+  # Docling's JSON for the current file, so indexing can be retried or redone
+  # without converting again.
+  has_one_attached :extraction
+
   has_many :collection_memberships, dependent: :destroy
   has_many :collections, through: :collection_memberships
   has_many :chunks, -> { order(:position) }, dependent: :destroy
@@ -25,11 +29,17 @@ class Document < ApplicationRecord
   # Lifecycle through the ingestion pipeline. `removed` = tombstoned (gone from source).
   enum :status, {
     pending: "pending",
+    converting: "converting",
     processing: "processing",
+    indexing: "indexing",
     processed: "processed",
     failed: "failed",
     removed: "removed"
   }, default: "pending"
+
+  # Bands the dispatcher drains lowest first; see "Ordering" in
+  # docs/architecture.md.
+  DISPATCH_PRIORITIES = { now: 0, scheduled: 10, background: 50 }.freeze
 
   # The statuses the pipeline won't move off on its own. This is what "still
   # working" means to anything watching a document — a live region polls until

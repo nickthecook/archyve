@@ -102,4 +102,106 @@ RSpec.describe Docling::Client do
       end
     end
   end
+
+  describe "#submit" do
+    subject(:task) { described_class.new.submit(StringIO.new("bytes"), filename: "manual.pdf") }
+
+    context "when docling accepts the file" do
+      before do
+        stubs.post(described_class::ASYNC_CONVERT_PATH) do
+          [200, {}, { "task_id" => "abc", "task_status" => "pending", "task_position" => 2 }.to_json]
+        end
+      end
+
+      it "returns the queued task" do
+        expect(task).to have_attributes(id: "abc", queued?: true, position: 2)
+      end
+    end
+
+    context "when nothing answers" do
+      before { stubs.post(described_class::ASYNC_CONVERT_PATH) { raise Faraday::ConnectionFailed, "refused" } }
+
+      it "is unreachable" do
+        expect { task }.to raise_error(described_class::Unreachable)
+      end
+    end
+
+    context "when docling refuses the file" do
+      before { stubs.post(described_class::ASYNC_CONVERT_PATH) { [422, {}, "unsupported format"] } }
+
+      it "blames the document" do
+        expect { task }.to raise_error(described_class::ConversionFailed, /422/)
+      end
+    end
+  end
+
+  describe "#poll" do
+    subject(:task) { described_class.new.poll("abc", wait: 5) }
+
+    let(:path) { format(described_class::STATUS_PATH, "abc") }
+
+    context "when the task is running" do
+      before { stubs.get(path) { [200, {}, { "task_id" => "abc", "task_status" => "started" }.to_json] } }
+
+      it "says so" do
+        expect(task).to have_attributes(started?: true, finished?: false)
+      end
+    end
+
+    context "when the task has finished" do
+      before { stubs.get(path) { [200, {}, { "task_id" => "abc", "task_status" => "success" }.to_json] } }
+
+      it "says so" do
+        expect(task).to have_attributes(succeeded?: true, finished?: true)
+      end
+    end
+
+    context "when docling has no record of the task" do
+      before { stubs.get(path) { [404, {}, "not found"] } }
+
+      it "is lost" do
+        expect { task }.to raise_error(described_class::TaskLost, /abc/)
+      end
+    end
+
+    context "when docling is down" do
+      before { stubs.get(path) { raise Faraday::ConnectionFailed, "refused" } }
+
+      it "is unreachable, not lost" do
+        expect { task }.to raise_error(described_class::Unreachable)
+      end
+    end
+  end
+
+  describe "#result" do
+    subject(:result) { described_class.new.result("abc") }
+
+    let(:path) { format(described_class::RESULT_PATH, "abc") }
+
+    context "when the conversion succeeded" do
+      before do
+        stubs.get(path) do
+          [200, {}, { "status" => "success", "document" => { "json_content" => { "texts" => [] } } }.to_json]
+        end
+      end
+
+      it { expect(result).to be_a(Docling::Result) }
+    end
+
+    context "when docling reports a failed conversion" do
+      before { stubs.get(path) { [200, {}, { "status" => "failure", "errors" => ["bad page"] }.to_json] } }
+
+      it "is a rejected conversion" do
+        expect { result }.to raise_error(described_class::ConversionFailed, /bad page/)
+      end
+    end
+
+    context "when the result is gone" do
+      before { stubs.get(path) { [404, {}, "not found"] } }
+
+      it "is lost" do
+        expect { result }.to raise_error(described_class::TaskLost)
+      end
+    end
+  end
 end

@@ -36,6 +36,8 @@ class SourceSync < ApplicationRecord
     stopped: "stopped"
   }, default: "running"
 
+  enum :trigger, { scheduled: "scheduled", manual: "manual" }, default: "scheduled", prefix: :triggered
+
   # Set by Sources::Sync for the length of a pass; may end the pass by `throw`.
   attr_writer :checkpoint
 

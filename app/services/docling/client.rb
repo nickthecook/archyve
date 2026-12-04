@@ -1,10 +1,7 @@
 module Docling
-  # Thin client over docling-serve. Posts a document's bytes to the synchronous
-  # convert endpoint and returns a Docling::Result (markdown + structured JSON).
-  #
-  # Sync is fine for now: uploads run inside the ProcessDocumentJob, so the job's
-  # thread blocks on Docling, not a web request. If large PDFs make this too slow
-  # we move to the async endpoints (/v1/convert/file/async + /v1/status/poll).
+  # Thin client over docling-serve. `convert` is the synchronous call; `submit`,
+  # `poll` and `result` are the asynchronous task API that replaces it — see
+  # "Asynchronous extraction" in docs/architecture.md.
   class Client
     class Error < StandardError; end
 
@@ -18,43 +15,91 @@ module Docling
     # nothing; replacing the file might.
     class ConversionFailed < Error; end
 
+    # Docling has no record of the task. Its tasks live in process memory, so
+    # this means it restarted or was killed since the task was submitted.
+    class TaskLost < Error; end
+
     CONVERT_PATH = "/v1/convert/file".freeze
+    ASYNC_CONVERT_PATH = "/v1/convert/file/async".freeze
+    STATUS_PATH = "/v1/status/poll/%s".freeze
+    RESULT_PATH = "/v1/result/%s".freeze
+
     # We only need the structured DoclingDocument that the chunker walks. Asking
     # for a second format (e.g. md for display) means a repeated `to_formats`
     # form field, which Faraday's multipart array encoding gets wrong — defer
     # that to the UI task (likely via the async JSON-body endpoint).
     TO_FORMAT = "json".freeze
 
+    # Extra read time on top of a long-poll's `wait`, so the connection doesn't
+    # give up just as docling answers.
+    POLL_GRACE = 10
+
     def initialize(base_url: ENV.fetch("DOCLING_URL", "http://localhost:5001"), timeout: 300)
       @conn = Http.connection(base_url, timeout: timeout)
     end
 
     # `io` is anything Faraday::Multipart::FilePart accepts (File, StringIO, path).
-    #
-    # `ocr` is sent on every request rather than only when false. Docling's
-    # default is true, so omitting it would leave the expensive choice as the
-    # implicit one, and a request that doesn't say what it wants is a request
-    # whose behaviour changes when docling's defaults do.
     def convert(io, filename:, content_type: "application/octet-stream", ocr: true)
-      payload = {
-        "files" => Faraday::Multipart::FilePart.new(io, content_type, filename),
-        "to_formats" => TO_FORMAT,
-        # A scalar, so it avoids the repeated-field encoding problem that
-        # to_formats has above.
-        "do_ocr" => ocr.to_s
-      }
+      translating_errors do
+        response = @conn.post(CONVERT_PATH, form(io, filename, content_type, ocr))
+        parse_result(response)
+      end
+    end
 
-      response = @conn.post(CONVERT_PATH, payload)
-      result = Result.new(JSON.parse(response.body))
-      ensure_success!(result)
-      result
-    rescue Faraday::ConnectionFailed, Faraday::TimeoutError => e
-      raise Unreachable, "docling did not respond: #{e.class}: #{e.message}"
-    rescue Faraday::Error => e
-      raise error_for(e)
+    def submit(io, filename:, content_type: "application/octet-stream", ocr: true)
+      translating_errors do
+        Task.from(JSON.parse(@conn.post(ASYNC_CONVERT_PATH, form(io, filename, content_type, ocr)).body))
+      end
+    end
+
+    # Holds the request open for up to `wait` seconds, answering as soon as the
+    # task changes state.
+    def poll(task_id, wait:)
+      translating_errors(task_id:) do
+        response = @conn.get(format(STATUS_PATH, task_id), { wait: }) do |request|
+          request.options.timeout = wait + POLL_GRACE
+        end
+        Task.from(JSON.parse(response.body))
+      end
+    end
+
+    def result(task_id)
+      translating_errors(task_id:) { parse_result(@conn.get(format(RESULT_PATH, task_id))) }
     end
 
     private
+
+    # `do_ocr` is sent on every request rather than only when false. Docling's
+    # default is true, so omitting it would leave the expensive choice as the
+    # implicit one, and a request that doesn't say what it wants is a request
+    # whose behaviour changes when docling's defaults do.
+    #
+    # Images come back as placeholders: the chunker reads only text, and
+    # embedded images can make the JSON many times the size of the text.
+    def form(io, filename, content_type, ocr)
+      {
+        "files" => Faraday::Multipart::FilePart.new(io, content_type, filename),
+        "to_formats" => TO_FORMAT,
+        "do_ocr" => ocr.to_s,
+        "image_export_mode" => "placeholder"
+      }
+    end
+
+    def parse_result(response)
+      Result.new(JSON.parse(response.body)).tap { ensure_success!(it) }
+    end
+
+    def translating_errors(task_id: nil)
+      yield
+    rescue Faraday::ConnectionFailed, Faraday::TimeoutError => e
+      raise Unreachable, "docling did not respond: #{e.class}: #{e.message}"
+    rescue Faraday::ResourceNotFound => e
+      raise error_for(e) unless task_id
+
+      raise TaskLost, "docling has no task #{task_id}"
+    rescue Faraday::Error => e
+      raise error_for(e)
+    end
 
     # A Faraday error carrying a response means docling answered, and the status
     # says whose problem it is: 5xx is docling (or a proxy) breaking, which

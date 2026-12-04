@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_30_120000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_04_120000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "vector"
@@ -213,8 +213,14 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_30_120000) do
     t.string "path"
     t.string "url"
     t.bigint "last_seen_sync_id"
+    t.string "wanted_version"
+    t.integer "dispatch_priority", default: 10, null: false
+    t.string "docling_task_id"
+    t.datetime "conversion_started_at"
+    t.integer "conversion_attempts", default: 0, null: false
     t.index ["last_seen_sync_id"], name: "index_documents_on_last_seen_sync_id"
     t.index ["outcome_kind"], name: "index_documents_on_outcome_kind", where: "(outcome_kind IS NOT NULL)"
+    t.index ["source_id", "dispatch_priority", "id"], name: "index_documents_awaiting_dispatch", where: "((((status)::text = 'pending'::text) OR (wanted_version IS NOT NULL)) AND ((status)::text <> 'converting'::text))"
     t.index ["source_id", "external_id"], name: "index_documents_on_source_id_and_external_id", unique: true
     t.index ["source_id", "last_seen_sync_id"], name: "index_documents_on_source_id_and_last_seen_sync_id"
     t.index ["source_id"], name: "index_documents_on_source_id"
@@ -446,6 +452,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_30_120000) do
     t.datetime "last_progress_at"
     t.jsonb "response_stats", default: {}, null: false
     t.integer "withheld_count", default: 0, null: false
+    t.string "trigger", default: "scheduled", null: false
     t.index ["source_id", "started_at"], name: "index_source_syncs_on_source_id_and_started_at"
     t.index ["source_id"], name: "index_source_syncs_on_source_id"
   end
