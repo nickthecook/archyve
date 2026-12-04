@@ -106,14 +106,23 @@ RSpec.describe SourceSync do
       it { expect(result).to be(false) }
     end
 
-    context "with the limit reached only by counting documents that stopped moving" do
+    context "with the limit reached only by counting a document stuck processing" do
       before do
         create(:document, source: source, source_sync: sync, status: "pending")
-        create(:document, source: source, source_sync: sync, status: "pending",
+        create(:document, source: source, source_sync: sync, status: "processing",
           updated_at: (SourceSync::STALL_AFTER + 1.minute).ago)
       end
 
       it { expect(result).to be(false) }
+    end
+
+    context "with the limit reached by documents queued longer than STALL_AFTER" do
+      before do
+        create_list(:document, 2, source: source, source_sync: sync, status: "pending",
+          updated_at: (SourceSync::STALL_AFTER + 1.minute).ago)
+      end
+
+      it { expect(result).to be(true) }
     end
   end
 

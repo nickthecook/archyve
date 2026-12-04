@@ -130,11 +130,12 @@ class SourceSync < ApplicationRecord
   # How far a resumable scan may get ahead of the pipeline before it pauses.
   BACKLOG_LIMIT = 100
 
-  # A document that has sat unmoved past STALL_AFTER has lost its job, and
-  # counting it would hold the scan back forever.
+  # Nothing touches a pending document while it waits its turn, so its age says
+  # only how long the queue is. A document left `processing` past STALL_AFTER
+  # has lost its worker, and counting it would hold the scan back forever.
   def backlogged?
-    documents.where(status: [:pending, :processing], updated_at: STALL_AFTER.ago..)
-      .limit(BACKLOG_LIMIT).count >= BACKLOG_LIMIT
+    in_pipeline = documents.pending.or(documents.processing.where(updated_at: STALL_AFTER.ago..))
+    in_pipeline.limit(BACKLOG_LIMIT).count >= BACKLOG_LIMIT
   end
 
   # Documents whose processing failed after the scan handed them off. Distinct
