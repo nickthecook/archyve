@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_04_120000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_04_130000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "vector"
@@ -216,11 +216,13 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_04_120000) do
     t.string "wanted_version"
     t.integer "dispatch_priority", default: 10, null: false
     t.string "docling_task_id"
-    t.datetime "conversion_started_at"
+    t.datetime "claimed_at"
+    t.string "claimed_from_status"
     t.integer "conversion_attempts", default: 0, null: false
+    t.integer "await_generation", default: 0, null: false
     t.index ["last_seen_sync_id"], name: "index_documents_on_last_seen_sync_id"
     t.index ["outcome_kind"], name: "index_documents_on_outcome_kind", where: "(outcome_kind IS NOT NULL)"
-    t.index ["source_id", "dispatch_priority", "id"], name: "index_documents_awaiting_dispatch", where: "((((status)::text = 'pending'::text) OR (wanted_version IS NOT NULL)) AND ((status)::text <> 'converting'::text))"
+    t.index ["source_id", "dispatch_priority", "id"], name: "index_documents_awaiting_dispatch", where: "(((status)::text = 'pending'::text) OR ((wanted_version IS NOT NULL) AND ((status)::text = ANY ((ARRAY['processed'::character varying, 'failed'::character varying])::text[]))))"
     t.index ["source_id", "external_id"], name: "index_documents_on_source_id_and_external_id", unique: true
     t.index ["source_id", "last_seen_sync_id"], name: "index_documents_on_source_id_and_last_seen_sync_id"
     t.index ["source_id"], name: "index_documents_on_source_id"

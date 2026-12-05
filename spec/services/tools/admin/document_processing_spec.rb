@@ -15,12 +15,12 @@ RSpec.describe Tools::Admin::DocumentProcessing do
         create_list(:document, 2, status: "processed")
         create(:document, status: "failed", title: "Broken.pdf", outcome_stage: "extract",
           outcome_kind: "unreachable", outcome_detail: "docling refused")
-        create(:document, status: "processing", title: "Slow.pdf").update_column(:updated_at, 2.hours.ago)
-        create(:document, status: "processing", title: "Fresh.pdf")
+        create(:document, status: "converting", title: "Slow.pdf").update_column(:updated_at, 2.hours.ago)
+        create(:document, status: "converting", title: "Fresh.pdf")
       end
 
       it "counts them by status" do
-        expect(result[:by_status]).to include("processed 2", "failed 1", "processing 2")
+        expect(result[:by_status]).to include("processed 2", "failed 1", "converting 2")
       end
 
       it "says where and why a document failed" do

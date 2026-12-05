@@ -15,7 +15,7 @@ class Views::Documents::Detail < Components::Base
         terminal: @document.settled?,
         also: [Views::Documents::Diagnostics.dom_id(@document)],
         controller: "progress chunk-highlight"
-      )
+      ).merge(in_flight: @document.in_flight?.to_s)
     ) do
       div(class: "flex items-center gap-3 mb-6") do
         render Views::Documents::StatusBadge.new(status: @document.status)
@@ -29,9 +29,15 @@ class Views::Documents::Detail < Components::Base
 
   private
 
+  NOTES = {
+    "pending" => "Waiting its turn to be converted…",
+    "converting" => "Converting…",
+    "indexing" => "Chunking and embedding…"
+  }.freeze
+
   def note
-    if @document.pending? || @document.processing?
-      span(class: "text-sm text-muted") { "Extracting, chunking and embedding…" }
+    if @document.in_flight?
+      span(class: "text-sm text-muted") { NOTES.fetch(@document.status) }
     elsif @document.processed?
       count = @document.chunks.size
       span(class: "text-sm text-muted") { "#{count} #{'chunk'.pluralize(count)}" }
@@ -48,7 +54,8 @@ class Views::Documents::Detail < Components::Base
   SENTENCES = {
     "missing_file" => "The file behind this document is missing, so there was nothing to process.",
     "unreachable" => "A service Archyve depends on didn't respond, so this couldn't be processed.",
-    "conversion_rejected" => "This file couldn't be read — it may be corrupt, empty, or in a format Archyve can't open.",
+    "conversion_rejected" => "No text could be read from this file — it may be corrupt, empty, or in a format Archyve can't open.",
+    "conversion_stalled" => "Conversion never finished — it ran too long, or the converter kept stopping partway through.",
     "not_configured" => "Archyve isn't set up to index documents yet, so this couldn't be processed.",
     "dimension_mismatch" => "The embedding model returned something Archyve couldn't store.",
     # The one that isn't bad news. Says what is missing *and* what still works,

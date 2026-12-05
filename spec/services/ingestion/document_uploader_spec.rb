@@ -12,7 +12,7 @@ RSpec.describe Ingestion::DocumentUploader do
   let(:collections) { [] }
   let(:user) { create(:user) }
 
-  before { allow(ProcessDocumentJob).to receive(:perform_later) }
+  before { allow(Ingestion::DispatchJob).to receive(:perform_later) }
 
   describe ".call" do
     context "with a new file" do
@@ -46,7 +46,7 @@ RSpec.describe Ingestion::DocumentUploader do
 
       it "enqueues the pipeline" do
         upload
-        expect(ProcessDocumentJob).to have_received(:perform_later).with(instance_of(Document))
+        expect(Ingestion::DispatchJob).to have_received(:perform_later)
       end
     end
 
@@ -139,7 +139,7 @@ RSpec.describe Ingestion::DocumentUploader do
 
         it "reprocesses, since the chunks it holds were made the other way" do
           upload
-          expect(ProcessDocumentJob).to have_received(:perform_later).with(existing)
+          expect(Ingestion::DispatchJob).to have_received(:perform_later)
         end
 
         it "puts it back in the queue" do
@@ -152,7 +152,7 @@ RSpec.describe Ingestion::DocumentUploader do
 
         it "stays the cheap no-op, rather than spending minutes of docling" do
           upload
-          expect(ProcessDocumentJob).not_to have_received(:perform_later).with(existing)
+          expect(Ingestion::DispatchJob).not_to have_received(:perform_later)
         end
 
         it "leaves it processed" do
@@ -172,7 +172,7 @@ RSpec.describe Ingestion::DocumentUploader do
 
         it "tries again" do
           upload
-          expect(ProcessDocumentJob).to have_received(:perform_later).with(existing)
+          expect(Ingestion::DispatchJob).to have_received(:perform_later)
         end
 
         it "clears the failure it is retrying, so the page stops showing it as current" do
@@ -183,7 +183,7 @@ RSpec.describe Ingestion::DocumentUploader do
       context "when it processed cleanly and this upload says nothing new" do
         it "does nothing" do
           upload
-          expect(ProcessDocumentJob).not_to have_received(:perform_later).with(existing)
+          expect(Ingestion::DispatchJob).not_to have_received(:perform_later)
         end
       end
     end

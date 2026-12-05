@@ -49,12 +49,10 @@ class DocumentsController < ApplicationController
   # needs to fix is out of reach.
   def reprocess
     document = Document.where(source: Source.manageable_by(Current.user)).find(params[:id])
-    return redirect_to(document, alert: "There's nothing to reprocess.") unless document.reprocessable?
+    return redirect_to(document, alert: reprocess_refusal(document)) unless document.reprocessable?
 
-    # Marked queued here rather than left to the job, so the page answers the
-    # click. The job sets `processing` when a worker actually starts.
     document.queue_for_processing!
-    ProcessDocumentJob.perform_later(document)
+    Ingestion::DispatchJob.perform_later
     redirect_to document, notice: "Reprocessing “#{document.title}”."
   end
 
@@ -95,6 +93,10 @@ class DocumentsController < ApplicationController
 
   # Says where the deletion has to happen instead, because "can't delete this"
   # on its own reads as a permissions problem when it isn't one.
+  def reprocess_refusal(document)
+    document.in_flight? ? "“#{document.title}” is already being processed." : "There's nothing to reprocess."
+  end
+
   def purge_refusal(document)
     "“#{document.title}” is fed by #{document.source.name}. #{Document.unpurgeable_remedy(1).upcase_first}."
   end

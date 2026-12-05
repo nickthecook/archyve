@@ -72,11 +72,17 @@ RSpec.describe Sources::Sync do
         expect(result.created_count).to eq(1)
       end
 
-      it "enqueues an import for it" do
-        expect { result }.to have_enqueued_job(Sources::ImportItemJob)
+      it "wants its current version" do
+        result
+        expect(source.documents.sole.wanted_version).to eq(current_version("new.md"))
       end
 
-      it "leaves source_version unset until the import succeeds" do
+      it "queues it in the scheduled band" do
+        result
+        expect(source.documents.sole.dispatch_priority).to eq(Document::DISPATCH_PRIORITIES[:scheduled])
+      end
+
+      it "leaves source_version unset until it converts" do
         result
         expect(source.documents.sole.source_version).to be_nil
       end
@@ -97,8 +103,9 @@ RSpec.describe Sources::Sync do
         expect(result.unchanged_count).to eq(1)
       end
 
-      it "does not enqueue an import" do
-        expect { result }.not_to have_enqueued_job(Sources::ImportItemJob)
+      it "wants nothing new" do
+        result
+        expect(source.documents.sole.wanted_version).to be_nil
       end
     end
 
@@ -117,8 +124,8 @@ RSpec.describe Sources::Sync do
       # rename moves every page's path, and refetching all of them to discover
       # the bytes are identical is what a path-in-the-version-token scheme costs.
       it "rewrites the description without refetching the bytes" do
-        expect { result }.not_to have_enqueued_job(Sources::ImportItemJob)
-        expect(source.documents.sole.path).to be_nil
+        result
+        expect(source.documents.sole).to have_attributes(path: nil, wanted_version: nil)
       end
     end
 
@@ -133,13 +140,14 @@ RSpec.describe Sources::Sync do
         expect(result.updated_count).to eq(1)
       end
 
-      it "enqueues an import for it" do
-        expect { result }.to have_enqueued_job(Sources::ImportItemJob)
+      it "wants the new version" do
+        result
+        expect(source.documents.sole.wanted_version).to eq(current_version("changed.md"))
       end
 
-      it "keeps the old source_version until the import succeeds" do
+      it "keeps it searchable on the old content meanwhile" do
         result
-        expect(source.documents.sole.source_version).to eq("stale-token")
+        expect(source.documents.sole).to have_attributes(status: "processed", source_version: "stale-token")
       end
     end
 
@@ -388,18 +396,30 @@ RSpec.describe Sources::Sync do
     end
 
     context "with a document whose last ingest failed" do
+      let(:outcome_kind) { "unreachable" }
+
       before do
         write("broken.md")
         create(:document, source: source, external_id: "broken.md",
-          source_version: current_version("broken.md"), status: "failed")
+          source_version: current_version("broken.md"), status: "failed", outcome_kind:)
       end
 
-      it "re-imports it even though the version token is unchanged" do
-        expect { result }.to have_enqueued_job(Sources::ImportItemJob)
+      it "wants it again even though the version token is unchanged" do
+        result
+        expect(source.documents.sole.wanted_version).to eq(current_version("broken.md"))
       end
 
       it "counts it as updated" do
         expect(result.updated_count).to eq(1)
+      end
+
+      context "because Docling gave up on the file itself" do
+        let(:outcome_kind) { "conversion_stalled" }
+
+        it "leaves it until the file changes" do
+          result
+          expect(source.documents.sole.wanted_version).to be_nil
+        end
       end
     end
 
@@ -415,10 +435,6 @@ RSpec.describe Sources::Sync do
 
       it "counts it as skipped" do
         expect(result.skipped_count).to eq(1)
-      end
-
-      it "does not import it" do
-        expect { result }.not_to have_enqueued_job(Sources::ImportItemJob)
       end
 
       it "does not create a document for it" do
@@ -496,8 +512,9 @@ RSpec.describe Sources::Sync do
         allow(source).to receive(:each_item).and_call_original
       end
 
-      it "re-imports it" do
-        expect { result }.to have_enqueued_job(Sources::ImportItemJob)
+      it "wants it again" do
+        result
+        expect(document.reload.wanted_version).to eq(current_version("big.md"))
       end
 
       it "counts it as updated" do
@@ -512,8 +529,9 @@ RSpec.describe Sources::Sync do
           source_version: current_version("restored.md"), status: "removed")
       end
 
-      it "re-imports it even though the version token is unchanged" do
-        expect { result }.to have_enqueued_job(Sources::ImportItemJob)
+      it "queues it again even though the version token is unchanged" do
+        result
+        expect(source.documents.sole).to have_attributes(status: "pending", wanted_version: current_version("restored.md"))
       end
 
       it "counts it as updated" do
@@ -707,42 +725,31 @@ RSpec.describe Sources::Sync do
       end
     end
 
-    describe "a scan that gets ahead of the pipeline" do
+    describe "a Sync now" do
+      subject(:sync) { described_class.new(source, trigger: :manual) }
+
+      before { write("new.md") }
+
+      it "records how it was started" do
+        expect(result).to be_triggered_manual
+      end
+
+      it "queues what it finds ahead of scheduled work" do
+        result
+        expect(source.documents.sole.dispatch_priority).to eq(Document::DISPATCH_PRIORITIES[:now])
+      end
+    end
+
+    describe "a scheduled scan reaching a document a Sync now already queued" do
       before do
-        write("one.md")
-        write("two.md")
-        stub_const("SourceSync::BACKLOG_LIMIT", 1)
+        write("queued.md")
+        create(:document, source:, external_id: "queued.md", status: "pending",
+          wanted_version: current_version("queued.md"), dispatch_priority: Document::DISPATCH_PRIORITIES[:now])
       end
 
-      context "with a source that cannot resume where it left off" do
-        it "is never interrupted" do
-          expect(result.status).to eq("completed")
-        end
-      end
-
-      context "with a source that can resume" do
-        before { make_resumable(%w[one.md two.md]) }
-
-        it "pauses the run" do
-          expect(result.status).to eq("paused")
-        end
-
-        it "stops after the item that filled the backlog" do
-          expect(result.found_count).to eq(1)
-        end
-
-        context "once the pipeline has caught up" do
-          subject(:resumed) { described_class.new(source.reload).call }
-
-          before do
-            sync.call
-            source.documents.update_all(status: "processed")
-          end
-
-          it "carries on where it left off" do
-            expect(resumed.found_count).to eq(2)
-          end
-        end
+      it "leaves it at the front" do
+        result
+        expect(source.documents.sole.dispatch_priority).to eq(Document::DISPATCH_PRIORITIES[:now])
       end
     end
 

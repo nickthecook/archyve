@@ -11,8 +11,8 @@ RSpec.describe Document do
       it { is_expected.to be(false) }
     end
 
-    context "when processing" do
-      let(:status) { "processing" }
+    context "when converting" do
+      let(:status) { "converting" }
 
       it { is_expected.to be(false) }
     end

@@ -19,7 +19,7 @@ module Ingestion
   #
   # No rescue here on purpose: everything that can raise is a real bug or outage
   # the caller (a controller) should surface. Expected pipeline failures (Docling
-  # down, embedding errors) are handled in ProcessDocumentJob.
+  # down, embedding errors) are recorded on the document by the pipeline.
   class DocumentUploader
     def self.call(...) = new(...).call
 
@@ -51,13 +51,14 @@ module Ingestion
       # DB writes commit atomically; Rails 8 enqueues after commit, so the job
       # never fires for a document that rolled back.
       document.transaction do
-        document.assign_attributes(title: @filename, content_type: @content_type, status: :pending, ocr: @ocr)
+        document.assign_attributes(title: @filename, content_type: @content_type, status: :pending, ocr: @ocr,
+          dispatch_priority: Document::DISPATCH_PRIORITIES[:now])
         document.file.attach(io: StringIO.new(bytes), filename: @filename, content_type: @content_type)
         document.save!
         add_to_collections(document)
       end
 
-      ProcessDocumentJob.perform_later(document)
+      Ingestion::DispatchJob.perform_later
       document
     end
 
@@ -97,13 +98,14 @@ module Ingestion
     # (see ocr_changed? below), and the second option is what will show whether
     # that comparison generalises.
     def rerun_if_this_upload_asked_for_something_new(document)
+      return unless document.reprocessable?
       return unless ocr_changed?(document) || document.failed?
 
       document.ocr = @ocr unless @ocr.nil?
       # Saves the OCR change along with the status, and clears the previous
       # run's verdict so the page doesn't show a stale diagnosis as current.
       document.queue_for_processing!
-      ProcessDocumentJob.perform_later(document)
+      Ingestion::DispatchJob.perform_later
     end
 
     # Compared against `ocr?`, not the raw column: a document inheriting `true`

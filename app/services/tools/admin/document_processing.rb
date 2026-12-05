@@ -32,7 +32,7 @@ module Tools
 
       private
 
-      def stuck = Document.processing.where(updated_at: ...STUCK_AFTER.ago)
+      def stuck = Document.where(status: %w[converting indexing]).where(updated_at: ...STUCK_AFTER.ago)
 
       def failure(document)
         {

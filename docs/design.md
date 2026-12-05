@@ -148,11 +148,13 @@ redirect_to …, notice: "…"
 
 ## Status has a fixed vocabulary
 
-`pending` / `processing` / `processed` / `failed` / `removed` are the ingestion
-statuses, and they always look the same: `Views::Documents::StatusBadge#COLORS`
-is the source of truth (tinted background at 15%, matching text). The segmented
-meter in `Views::Collections::Index#METER` uses solid fills of the same
-vocabulary. Add a status in both places or not at all.
+`pending` / `converting` / `indexing` / `processed` / `failed` / `removed` are
+the ingestion statuses, and they always look the same:
+`Views::Documents::StatusBadge#COLORS` is the source of truth (tinted
+background at 15%, matching text). The segmented meters in
+`Views::Collections::Index#METER` and `Views::Sources::LastScan#METER` use
+solid fills of the same vocabulary. Add a status in all three places or not
+at all.
 
 ## Unfinished setup wears warn
 

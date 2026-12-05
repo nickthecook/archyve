@@ -30,7 +30,6 @@ class Document < ApplicationRecord
   enum :status, {
     pending: "pending",
     converting: "converting",
-    processing: "processing",
     indexing: "indexing",
     processed: "processed",
     failed: "failed",
@@ -45,8 +44,10 @@ class Document < ApplicationRecord
   # working" means to anything watching a document — a live region polls until
   # everything it shows is settled, then stops.
   TERMINAL_STATUSES = %w[processed failed removed].freeze
+  IN_FLIGHT_STATUSES = %w[pending converting indexing].freeze
 
   def settled? = TERMINAL_STATUSES.include?(status)
+  def in_flight? = IN_FLIGHT_STATUSES.include?(status)
 
   validates :external_id, presence: true, uniqueness: { scope: :source_id }
 
@@ -111,13 +112,12 @@ class Document < ApplicationRecord
 
   # --- pipeline outcome ------------------------------------------------------
 
-  # Queued for a run, and actually running. Both forget the last run's verdict:
-  # a stale diagnosis that outlives a reprocess is worse than none at all,
-  # because it reads as current. The first exists so that clicking Reprocess
-  # changes the page immediately rather than leaving a red badge sitting there
-  # until a worker gets round to the job.
-  def queue_for_processing! = enter_pipeline!(:pending)
-  def begin_processing! = enter_pipeline!(:processing)
+  # Forgets the last run's verdict: a stale diagnosis that outlives a reprocess
+  # is worse than none at all, because it reads as current.
+  def queue_for_processing!(band = :now)
+    update!(status: :pending, dispatch_priority: DISPATCH_PRIORITIES.fetch(band),
+      outcome_stage: nil, outcome_kind: nil, outcome_detail: nil)
+  end
 
   def record_failure!(outcome) = record_outcome!(outcome, status: :failed)
 
@@ -130,6 +130,39 @@ class Document < ApplicationRecord
   # document. Distinct from `failed?`, and the distinction is the whole reason
   # these columns aren't called `failure_*`.
   def shortfall? = processed? && outcome_kind.present?
+
+  # --- dispatch (see Ingestion::Dispatch) ------------------------------------
+
+  UNCLAIMED = { claimed_at: nil, claimed_from_status: nil, docling_task_id: nil }.freeze
+
+  # Docling has the file. The previous verdict was kept until now so a released
+  # claim could restore it.
+  def submitted!(task_id)
+    update!(docling_task_id: task_id, outcome_stage: nil, outcome_kind: nil, outcome_detail: nil)
+  end
+
+  def release_claim! = update!(status: claimed_from_status || "pending", **UNCLAIMED)
+
+  # In SQL so a newer version the scan wanted while this one was in flight
+  # survives, and gets dispatched in turn.
+  def settle_version!(version)
+    return if version.nil?
+
+    Document.where(id:).update_all(["source_version = :version, wanted_version = NULLIF(wanted_version, :version)",
+                                    { version: }])
+    reload
+  end
+
+  # Set when bytes are fetched; promoted to `checksum` once they convert, so the
+  # unchanged-content check only ever compares against bytes that made it.
+  def fetched_version = source_metadata["fetched_version"]
+  def fetched_checksum = source_metadata["fetched_checksum"]
+
+  # Docling's verdict on the bytes themselves. Rescanning the same version can't
+  # change it; anything else that failed is worth another try.
+  FILE_VERDICTS = %w[conversion_rejected conversion_stalled].freeze
+
+  def retry_on_scan? = failed? && FILE_VERDICTS.exclude?(outcome_kind)
 
   # Whether to OCR this document when extracting it.
   #
@@ -146,17 +179,14 @@ class Document < ApplicationRecord
 
   def external_url = source.user_accessible_links? ? source.document_url(self) : nil
 
-  # Whether re-running the pipeline is worth offering. Not gated on having
-  # settled: `limits_concurrency` on the job already serializes a second run
-  # behind a first, and the job is idempotent, so the honest answer to "can
-  # this be reprocessed?" doesn't depend on what the pipeline is doing right
-  # now. A tombstone is the real exclusion — a removed document is gone from
-  # its source, and re-ingesting it would undo that.
-  def reprocessable? = !removed? && file.attached?
+  # Not while in flight (see "Reprocessing a document in flight" in
+  # docs/architecture.md), and never a tombstone: a removed document is gone
+  # from its source, and re-ingesting it would undo that.
+  def reprocessable? = (processed? || failed?) && file.attached?
 
   # The set form of `reprocessable?`, for the bulk path — asking each row
   # whether its file is attached is one query per document.
-  scope :reprocessable, -> { where.not(status: :removed).joins(:file_attachment) }
+  scope :reprocessable, -> { where(status: %w[processed failed]).joins(:file_attachment) }
 
   # Whether deleting this actually removes it from the archive. A syncable source
   # re-creates its documents on the next scan, so there the deletion belongs at
@@ -173,10 +203,6 @@ class Document < ApplicationRecord
   after_update_commit :broadcast_status_change, if: :saved_change_to_status?
 
   private
-
-  def enter_pipeline!(status)
-    update!(status: status, outcome_stage: nil, outcome_kind: nil, outcome_detail: nil)
-  end
 
   def record_outcome!(outcome, status:)
     update!(

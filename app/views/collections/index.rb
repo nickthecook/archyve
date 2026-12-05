@@ -10,7 +10,8 @@ class Views::Collections::Index < Views::Base
   # Shares the status vocabulary of Views::Documents::StatusBadge.
   METER = {
     "processed" => "bg-ok/70",
-    "processing" => "bg-accent",
+    "indexing" => "bg-accent/60",
+    "converting" => "bg-accent",
     "pending" => "bg-line-2",
     "failed" => "bg-danger",
     "removed" => "bg-faint"

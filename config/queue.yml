@@ -3,12 +3,11 @@ default: &default
     - polling_interval: 1
       batch_size: 500
   workers:
-    # Docling conversions get their own pool, sized independently: it's the
-    # one job here that can pin a CPU core and hold significant memory for
-    # minutes, so its concurrency is capped separately from everything else
-    # to avoid starving the VM (or getting the container killed).
+    # Fetching, uploading to Docling and polling it. Each in-flight
+    # document holds at most one thread, plus room for dispatch and the sweep;
+    # DOCLING_MAX_IN_FLIGHT is what limits conversion, not this.
     - queues: docling
-      threads: <%= ENV.fetch("DOCLING_JOB_CONCURRENCY", 2) %>
+      threads: <%= ENV.fetch("DOCLING_MAX_IN_FLIGHT", 4).to_i + 2 %>
       processes: 1
       polling_interval: 1
 

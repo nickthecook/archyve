@@ -10,7 +10,7 @@ RSpec.describe "Documents", type: :request do
   describe "POST /documents" do
     subject(:request) { post documents_path, params: }
 
-    before { allow(ProcessDocumentJob).to receive(:perform_later) }
+    before { allow(Ingestion::DispatchJob).to receive(:perform_later) }
 
     let(:file) { fixture_file_upload("sample.md", "text/markdown") }
 
@@ -107,7 +107,7 @@ RSpec.describe "Documents", type: :request do
 
       it "runs it again, rather than leaving the old failure on the page" do
         request
-        expect(ProcessDocumentJob).to have_received(:perform_later).with(existing)
+        expect(Ingestion::DispatchJob).to have_received(:perform_later)
       end
     end
 
@@ -442,14 +442,14 @@ RSpec.describe "Documents", type: :request do
 
     let(:document) { create(:document, :with_file, status: "failed") }
 
-    before { allow(ProcessDocumentJob).to receive(:perform_later) }
+    before { allow(Ingestion::DispatchJob).to receive(:perform_later) }
 
     context "when the document's source is theirs to manage" do
       before { create(:source_user, :manager, source: document.source, user: current_user) }
 
       it "re-runs the pipeline" do
         request
-        expect(ProcessDocumentJob).to have_received(:perform_later).with(document)
+        expect(Ingestion::DispatchJob).to have_received(:perform_later)
       end
 
       # So the badge answers the click rather than sitting red until a worker
@@ -488,7 +488,7 @@ RSpec.describe "Documents", type: :request do
 
       it "runs nothing" do
         request
-        expect(ProcessDocumentJob).not_to have_received(:perform_later)
+        expect(Ingestion::DispatchJob).not_to have_received(:perform_later)
       end
     end
 
@@ -508,8 +508,24 @@ RSpec.describe "Documents", type: :request do
 
       it "refuses to re-ingest what the archive has let go" do
         request
-        expect(ProcessDocumentJob).not_to have_received(:perform_later)
+        expect(Ingestion::DispatchJob).not_to have_received(:perform_later)
         expect(flash[:alert]).to be_present
+      end
+    end
+
+    context "when the document is already in flight" do
+      let(:document) { create(:document, :with_file, status: "converting") }
+
+      before { create(:source_user, :manager, source: document.source, user: current_user) }
+
+      it "leaves it to finish" do
+        request
+        expect(document.reload.status).to eq("converting")
+      end
+
+      it "says why" do
+        request
+        expect(flash[:alert]).to match(/already being processed/)
       end
     end
 
@@ -520,7 +536,7 @@ RSpec.describe "Documents", type: :request do
 
       it "says there is nothing to do" do
         request
-        expect(ProcessDocumentJob).not_to have_received(:perform_later)
+        expect(Ingestion::DispatchJob).not_to have_received(:perform_later)
         expect(flash[:alert]).to be_present
       end
     end

@@ -33,7 +33,7 @@ class SourceReprocess < ApplicationRecord
   # Work the source has in the pipeline right now, whatever put it there. A sync
   # running alongside counts too, which is the point: the window is about how
   # much this source is asking of Docling, not about bookkeeping.
-  def in_flight = source.documents.where(status: %w[pending processing]).count
+  def in_flight = source.documents.where(status: Document::IN_FLIGHT_STATUSES).count
 
   def record_enqueued!(batch)
     update!(cursor: batch.last.id, enqueued: enqueued + batch.size)

@@ -24,7 +24,7 @@ default: &default
   # worker is pruned as dead while still running — it polls on forever without
   # claiming anything, and jobs stop silently. Spare slots are free; the pool
   # opens connections lazily.
-  pool: <%= [ENV.fetch("RAILS_MAX_THREADS", 3), ENV.fetch("JOB_THREADS", 8), ENV.fetch("DOCLING_JOB_CONCURRENCY", 2)].map(&:to_i).max + 2 %>
+  pool: <%= [ENV.fetch("RAILS_MAX_THREADS", 3), ENV.fetch("JOB_THREADS", 8), ENV.fetch("DOCLING_MAX_IN_FLIGHT", 4).to_i + 2].map(&:to_i).max + 2 %>
 
 
 # Dev/test connect over TCP to the Postgres container in deps/compose.yaml.

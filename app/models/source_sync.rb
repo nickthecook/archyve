@@ -65,11 +65,12 @@ class SourceSync < ApplicationRecord
     items.spent.delete_all
   end
 
-  # A running pass stands down at its next heartbeat (Sources::Sync#record_progress)
-  # and imports already queued skip themselves. Stamping `last_synced_at` keeps
-  # the scheduler from starting a fresh run on the next tick.
+  # A running pass stands down at its next heartbeat (Sources::Sync#record_progress).
+  # Stamping `last_synced_at` keeps the scheduler from starting a fresh run on
+  # the next tick.
   def stop!
     retire!(status: :stopped)
+    abandon_waiting
     source.update!(last_synced_at: Time.current)
   end
 
@@ -110,7 +111,7 @@ class SourceSync < ApplicationRecord
   end
 
   # How the documents this run put through the pipeline are progressing, e.g.
-  # {"pending" => 4, "processing" => 1, "processed" => 112, "failed" => 2}.
+  # {"pending" => 4, "converting" => 1, "processed" => 112, "failed" => 2}.
   #
   # Tombstoned documents are excluded even though they point at this run — the
   # run is recorded on them because it is what retired them, which is worth
@@ -118,26 +119,21 @@ class SourceSync < ApplicationRecord
   # inflates the denominator with work that will never happen: a scan that
   # created 3 and removed 3 would report "3 of 6", and the bar could never fill,
   # since `removed` isn't a segment the meter draws.
+  #
+  # A changed document waits for dispatch under its old status, so it is
+  # counted as the `pending` it effectively is.
   def pipeline_statuses
-    documents.where.not(status: :removed).group(:status).count
+    documents.where.not(status: :removed).group(Arel.sql(<<~SQL.squish)).count
+      CASE WHEN wanted_version IS NOT NULL AND status IN ('processed', 'failed') THEN 'pending' ELSE status END
+    SQL
   end
 
   # True once nothing this run produced is still queued or mid-pipeline. Asked
   # of the documents rather than a counter, so a worker that died leaves a
-  # visible `processing` document instead of a total that never lands on zero.
+  # visible in-flight document instead of a total that never lands on zero.
+  # A changed document waits under its old status, so `wanted_version` counts.
   def processing_finished?
-    !documents.where(status: [:pending, :processing]).exists?
-  end
-
-  # How far a resumable scan may get ahead of the pipeline before it pauses.
-  BACKLOG_LIMIT = 100
-
-  # Nothing touches a pending document while it waits its turn, so its age says
-  # only how long the queue is. A document left `processing` past STALL_AFTER
-  # has lost its worker, and counting it would hold the scan back forever.
-  def backlogged?
-    in_pipeline = documents.pending.or(documents.processing.where(updated_at: STALL_AFTER.ago..))
-    in_pipeline.limit(BACKLOG_LIMIT).count >= BACKLOG_LIMIT
+    !documents.where(status: Document::IN_FLIGHT_STATUSES).or(documents.where.not(wanted_version: nil)).exists?
   end
 
   # Documents whose processing failed after the scan handed them off. Distinct
@@ -147,6 +143,15 @@ class SourceSync < ApplicationRecord
   end
 
   private
+
+  # What dispatch hasn't claimed yet. A document this run created and never
+  # fetched has nothing to show, and the next scan recreates it; the rest keep
+  # the content they had.
+  def abandon_waiting
+    waiting = documents.where.not(status: :converting).where.not(wanted_version: nil)
+    waiting.pending.where.missing(:file_attachment).destroy_all
+    waiting.update_all(wanted_version: nil)
+  end
 
   def status_transition?
     previously_new_record? || saved_change_to_status?

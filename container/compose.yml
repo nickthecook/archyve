@@ -39,7 +39,10 @@ x-app: &app
     - WEB_CONCURRENCY
     - JOB_THREADS
     - JOB_CONCURRENCY
-    - DOCLING_JOB_CONCURRENCY
+    - DOCLING_MAX_IN_FLIGHT
+    - DOCLING_CONVERSION_TIMEOUT
+    - DOCLING_QUEUE_TIMEOUT
+    - DOCLING_POLL_INTERVAL
   volumes:
     - ./data/keys:/rails/keys
     - ./data/storage:/rails/storage

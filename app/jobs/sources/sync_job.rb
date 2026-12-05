@@ -9,10 +9,10 @@ module Sources
     # double-enqueueing imports, and racing each other's tombstones.
     # `Source.due_for_sync` already skips sources mid-sync, so this is the
     # backstop for the paths that don't consult it, like the Sync now button.
-    limits_concurrency key: ->(source) { source.id }, to: 1, duration: 1.hour
+    limits_concurrency key: ->(source, *) { source.id }, to: 1, duration: 1.hour
 
-    def perform(source)
-      Sources::Sync.call(source)
+    def perform(source, trigger = "scheduled")
+      Sources::Sync.call(source, trigger: trigger.to_sym)
     end
   end
 end

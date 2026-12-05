@@ -45,6 +45,14 @@ configuration from the environment it runs in:
 | `ARCHYVE_DEFAULT_CHAT_MODEL` | Optional. The default chat model, as `server/model`. Locks the choice in Settings. |
 | `ARCHYVE_SSO_*` | Optional; see below. |
 | `ARCHYVE_PORT` | Host port for the web container (default 3000). |
+| `ARCHYVE_EXTRA_HOSTS` | Further hostnames to accept, comma-separated. |
+| `ARCHYVE_MAX_FILE_SIZE_MB` | Largest file a source will ingest (default 100). Larger ones are skipped, never deleted. |
+| `ARCHYVE_DISABLE_OCR` | Set to `true` to tell Docling never to OCR, whatever a source or upload asks for. |
+| `ARCHYVE_RECORD_API_CALLS`, `ARCHYVE_RECORD_INCOMING_API_CALLS` | Default for recording outgoing and incoming API calls; changeable in Settings. |
+| `DOCLING_MAX_IN_FLIGHT` etc. | How documents are fed to Docling; see below. |
+| `JOB_THREADS`, `JOB_CONCURRENCY` | Threads and processes for background jobs other than Docling's (default 8 and 1). |
+| `RAILS_MAX_THREADS`, `WEB_CONCURRENCY` | Puma threads and processes. |
+| `RAILS_LOG_LEVEL` | Log level (default `info`). |
 
 `SECRET_KEY_BASE` and the `ACTIVE_RECORD_ENCRYPTION_*` keys are generated on
 first boot into `container/data/keys`. Back it up with `container/data/postgres`:
@@ -59,6 +67,32 @@ ops container start   # or `ops c start`
 ops c logs
 ops c stop
 ```
+
+### Tuning Docling
+
+Archyve keeps the queue of documents to convert in its own database and hands
+Docling only a few at a time. Docling is told what to convert asynchronously,
+and polled until each one is done.
+
+| Variable | Default | |
+|---|---|---|
+| `DOCLING_MAX_IN_FLIGHT` | 4 | Documents being fetched, uploaded or held by Docling at once. |
+| `DOCLING_CONVERSION_TIMEOUT` | 900 | Seconds a conversion may run before the document is marked failed. |
+| `DOCLING_QUEUE_TIMEOUT` | 3600 | Seconds a document may wait inside Docling, unstarted, before it is marked failed. |
+| `DOCLING_POLL_INTERVAL` | 5 | Seconds between checks on each document Docling is converting. |
+
+- Set `DOCLING_MAX_IN_FLIGHT` to Docling's worker count plus one or two, so a
+  worker never sits idle while the next file is fetched. Much higher just
+  queues documents inside Docling, where they can't be reordered and are
+  lost if it restarts.
+- The conversion timeout only counts time Docling spends converting. Archyve
+  giving up does not stop Docling, so set docling-serve's
+  `DOCLING_SERVE_MAX_DOCUMENT_TIMEOUT` at or below it, or abandoned
+  conversions keep holding its workers.
+- Raise the queue timeout with the conversion timeout: a document can wait
+  behind others that each take up to the conversion timeout.
+- A document that times out, or that Docling keeps dropping, is not retried
+  by the next sync. Change the file, or reprocess it.
 
 ## Provisioning inference servers
 

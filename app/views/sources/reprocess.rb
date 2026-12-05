@@ -42,7 +42,7 @@ class Views::Sources::Reprocess < Components::Base
   # them every couple of seconds.
   def counts = @counts ||= @source.documents.group(:status).count
 
-  def in_flight = counts["pending"].to_i + counts["processing"].to_i
+  def in_flight = counts.values_at(*Document::IN_FLIGHT_STATUSES).sum(&:to_i)
   def failed = counts["failed"].to_i
 
   # Nothing left to watch: no run handing documents over, and none of this

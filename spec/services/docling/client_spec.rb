@@ -136,7 +136,7 @@ RSpec.describe Docling::Client do
   end
 
   describe "#poll" do
-    subject(:task) { described_class.new.poll("abc", wait: 5) }
+    subject(:task) { described_class.new.poll("abc") }
 
     let(:path) { format(described_class::STATUS_PATH, "abc") }
 

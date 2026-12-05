@@ -38,7 +38,7 @@ module Ingestion
     # Anything unrecognised lands on `internal`, which is the honest answer — an
     # unclassified failure is a bug report, not a diagnosis, and dressing it up
     # as one of the others would send its reader somewhere pointless.
-    FAILURE_KINDS = %w[missing_file unreachable conversion_rejected not_configured dimension_mismatch internal].freeze
+    FAILURE_KINDS = %w[missing_file unreachable conversion_rejected conversion_stalled not_configured dimension_mismatch internal].freeze
 
     # Something usable came out, but not all of it; the document is `processed`
     # and searchable, and says so with a caveat. This is the distinction the
@@ -80,6 +80,7 @@ module Ingestion
       when Ingestion::NothingReadable then "conversion_rejected"
       when Docling::Client::Unreachable then "unreachable"
       when Docling::Client::ConversionFailed then "conversion_rejected"
+      when Ingestion::ConversionStalled then "conversion_stalled"
       when Embeddings::Embed::NotConfigured then "not_configured"
       when Embeddings::Embed::DimensionMismatch then "dimension_mismatch"
       when *ruby_llm_unreachable then "unreachable"

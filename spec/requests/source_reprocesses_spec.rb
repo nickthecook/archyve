@@ -125,7 +125,7 @@ RSpec.describe "Source reprocessing", type: :request do
     context "when a run has been stopped but its last window still has docs queued up" do
       before do
         create(:source_reprocess, source:, total: 40, enqueued: 12, status: "cancelled", finished_at: Time.current)
-        source.documents.update_all(status: "processing")
+        source.documents.update_all(status: "converting")
       end
 
       it "keeps watching, because those documents are still moving" do

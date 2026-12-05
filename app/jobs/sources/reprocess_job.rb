@@ -1,25 +1,16 @@
 module Sources
   # Feeds a source's documents back through extraction, a window at a time.
   #
-  # The job does not convert anything itself; it hands documents to
-  # ProcessDocumentJob and re-schedules itself to top the window up as they
-  # drain. Two things fall out of that shape, and both are the reason for it:
-  # the docling queue never fills with one source's backlog, and a run can be
-  # stopped, because most of it has not been handed over yet.
-  #
-  # Runs on `ingestion`, not `docling`. This job waits and counts; occupying one
-  # of the two conversion threads to do it would be self-defeating.
+  # The job does not convert anything itself; it marks documents `pending` in
+  # the background band and re-schedules itself to top the window up as
+  # dispatch drains them. Most of a run has not been marked yet when someone
+  # presses stop, which is what makes stopping mean something.
   class ReprocessJob < ApplicationJob
     queue_as :ingestion
 
     # One walker per run. Without this the re-schedule below can overlap with a
     # sweep or a retry and enqueue the same window twice.
     limits_concurrency key: ->(run) { run.source_id }, to: 1, duration: 30.minutes
-
-    # Behind everything a person is waiting on. Solid Queue orders ready work by
-    # priority before id, so an upload enqueued at the default 0 goes ahead of
-    # a backlog of these however long it already is.
-    PRIORITY = 50
 
     # How much of this source to allow in the pipeline at once, and how often to
     # look. The window is a throttle second and a cancellation budget first: it
@@ -50,21 +41,20 @@ module Sources
     end
 
     # Not `enqueue`: that is ActiveJob's own, and perform_later calls it.
+    #
+    # update_all, not a save apiece: each document's status callback rebuilds
+    # and broadcasts its whole show page, which at this size is the expensive
+    # part of the operation and nobody is watching most of it. The pages that
+    # are open poll, and the pipeline broadcasts properly once it moves them.
+    #
+    # A document a scan already wants keeps its band if that is ahead of this one.
     def hand_over(run, batch)
-      # update_all, not a save apiece: each document's status callback rebuilds
-      # and broadcasts its whole show page, which at this size is the expensive
-      # part of the operation and nobody is watching most of it. The pages that
-      # are open poll, and the job broadcasts properly once it starts.
-      Document.where(id: batch.map(&:id)).update_all(
-        status: "pending", outcome_stage: nil, outcome_kind: nil, outcome_detail: nil,
-        updated_at: Time.current
-      )
-      ActiveJob.perform_all_later(batch.map { queued_job(it) })
+      Document.where(id: batch.map(&:id)).update_all([<<~SQL.squish, { band: Document::DISPATCH_PRIORITIES[:background], now: Time.current }])
+        status = 'pending', outcome_stage = NULL, outcome_kind = NULL, outcome_detail = NULL, updated_at = :now,
+        dispatch_priority = CASE WHEN wanted_version IS NULL THEN :band ELSE LEAST(dispatch_priority, :band) END
+      SQL
       run.record_enqueued!(batch)
-    end
-
-    def queued_job(document)
-      ProcessDocumentJob.new(document).tap { it.priority = PRIORITY }
+      Ingestion::DispatchJob.perform_later
     end
   end
 end

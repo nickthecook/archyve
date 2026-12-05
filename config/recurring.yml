@@ -10,6 +10,13 @@ default: &default
     queue: ingestion
     schedule: every minute
 
+  # The backstop for Docling's window: recovers claims and polls a restart
+  # dropped, then fills whatever slots events failed to refill.
+  sweep_docling_window:
+    class: Ingestion::SweepJob
+    queue: docling
+    schedule: every minute
+
   # Frees sources whose scan stopped reporting. Not merely tidying: an
   # abandoned `running` run blocks Source.due_for_sync for that source
   # permanently, so nothing would sync it again until someone noticed.

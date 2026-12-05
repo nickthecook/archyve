@@ -127,15 +127,16 @@ the component.
   paragraphs/sentences or guess overlaps.
 - Persist structural metadata with each chunk (source page, heading path, etc.)
   — useful for showing the model/user *where* a retrieved chunk lives.
-- Pipeline flow: Rails → Solid Queue job → POST to docling-serve → persist
-  chunks → embed. Model documents/chunks with explicit per-stage status so
-  progress can be broadcast in real time.
+- Pipeline flow: scan, upload or reprocess marks a document → dispatch fetches
+  and submits it to docling-serve asynchronously → the result is stored →
+  chunk → embed → store. Documents carry an explicit per-stage status so
+  progress can be broadcast in real time. See the next section.
 
-## Asynchronous extraction (designed 2026-12-04, not yet built)
+## Asynchronous extraction
 
-Replaces the synchronous `POST /v1/convert/file` inside `ProcessDocumentJob`,
-and with it `Sources::ImportItemJob`, `SourceSync::BACKLOG_LIMIT` and the
-per-document `limits_concurrency` locks.
+Replaced the synchronous `POST /v1/convert/file` inside `ProcessDocumentJob`,
+and with it fetching in `Sources::ImportItemJob`, `SourceSync::BACKLOG_LIMIT`
+and the per-document `limits_concurrency` locks.
 
 **Why.** One blocking call covers both time queued inside Docling and time
 converting, so its timeout has to fit the slowest legitimate document — and a
@@ -161,13 +162,15 @@ Three moving parts:
    (`documents.wanted_version`) and enqueues nothing. A changed document keeps
    its status and its chunks — it stays searchable on the old content until the
    new conversion lands.
-2. **Dispatch claims, fetches, submits.** `Ingestion::DispatchJob` fills free
-   slots: it claims the next documents needing work, fetches their bytes from
-   the source if they have a `wanted_version`, attaches them, and submits each to
+2. **Dispatch claims; submit fetches and sends.** `Ingestion::DispatchJob`
+   claims the next documents for the free slots (`Ingestion::Dispatch`), and
+   one `Ingestion::SubmitJob` per claim fetches the bytes from the source if
+   there is a `wanted_version`, attaches them, and submits them to
    `POST /v1/convert/file/async`, recording the task id. Fetching is paced by
    conversion, so SharePoint is asked for a file only when Docling has room.
-3. **Await collects.** One `Docling::AwaitJob` per in-flight task long-polls
-   `GET /v1/status/poll/{task_id}?wait=…`, re-enqueueing itself while the task
+3. **Await collects.** One `Ingestion::AwaitJob` per in-flight task polls
+   `GET /v1/status/poll/{task_id}`, re-enqueueing itself
+   `DOCLING_POLL_INTERVAL` later while the task
    runs. On success it downloads the result, stores it, frees the slot, triggers
    a dispatch, and hands the document to `Ingestion::IndexJob` (chunk → embed →
    store) on the `ingestion` pool.
@@ -194,14 +197,17 @@ Three moving parts:
   embedding. Not counted against the window.
 
 Columns on `documents`: `wanted_version`, `dispatch_priority`,
-`docling_task_id`, `conversion_started_at`, `conversion_attempts`.
+`docling_task_id`, `claimed_at`, `claimed_from_status` (what a released claim
+restores), `conversion_attempts`, and `await_generation` (below).
 `source_version` keeps its meaning — the version fully handed to the pipeline —
-and is written when the result is stored.
+and is written when the result is stored. The fetched version and checksum ride
+in `source_metadata` until then, so the unchanged-content check only ever
+compares against bytes that converted.
 
 ### Claiming
 
-Claim the next `free_slots` candidates — `(status = 'pending' OR wanted_version
-IS NOT NULL) AND status <> 'converting'`, endpoint not throttled — in the order
+Claim the next `free_slots` candidates — `pending`, or `processed`/`failed`
+with a `wanted_version`, endpoint not throttled — in the order
 below, `FOR UPDATE SKIP LOCKED`, and set them `converting` in the same
 transaction. `free_slots` is `DOCLING_MAX_IN_FLIGHT − count(converting)`, read
 inside the transaction. Event dispatches, the recurring backstop and retries
@@ -221,7 +227,7 @@ serialising dispatch behind an advisory lock. Revisit if it matters.
 |---|---|
 | `0` | Manual uploads, single-document reprocess, **Sync now** |
 | `10` | Scheduled syncs |
-| `50` | Source-wide reprocess (the existing `ReprocessJob::PRIORITY`) |
+| `50` | Source-wide reprocess (`Sources::ReprocessJob`) |
 
 A sync takes its band from how it was started, which `SourceSync` doesn't
 record yet: it gains a `trigger` (`scheduled` / `manual`). A Sync now that
@@ -255,8 +261,10 @@ Dispatch runs **when a slot frees** — the await job enqueues one on success,
 failure or loss — and on a **recurring backstop** (every minute) for what events
 miss: a restart, a released claim, the first work after a quiet period.
 
-With long-polling, Archyve notices a finished task as it finishes, so the
-window only has to cover workers plus the latency of a fetch and upload:
+Archyve notices a finished task within `DOCLING_POLL_INTERVAL`, so the window
+only has to cover workers plus that and the latency of a fetch and upload.
+(docling-serve accepts a long-poll `wait` on the status endpoint, but its
+local engine ignores it; only the Ray and RQ engines honour it.)
 
 ```
 DOCLING_MAX_IN_FLIGHT ≈ Docling workers + a couple
@@ -269,15 +277,20 @@ and the costs above (memory, lost-on-restart, FIFO) come back.
 
 - **Docling says `failure`** → `failed`, stage `extract`, as today.
 - **Docling has never heard of the task** (404 on poll: it restarted, or was
-  OOM-killed) → back to `pending` and `conversion_attempts += 1`. Past
-  `MAX_CONVERSION_ATTEMPTS` (3) → `failed`. A document that kills Docling must
+  OOM-killed) → claim released and `conversion_attempts += 1`. At
+  `AwaitJob::MAX_ATTEMPTS` (3) → `failed`, kind `conversion_stalled`. A document that kills Docling must
   not be allowed to kill it forever.
-- **`started` for longer than `DOCLING_CONVERSION_TIMEOUT`** → `failed` as hung.
+- **`started` for longer than `DOCLING_CONVERSION_TIMEOUT`** → `failed`, kind
+  `conversion_stalled`.
   Time spent queued inside Docling doesn't count; the window keeps it short, and
-  the poll reports which state the task is in. **Archyve giving up does not stop
+  the poll reports which state the task is in. The clock starts at the first
+  poll that sees `started`, so a replaced poll chain starts it again. **Archyve giving up does not stop
   Docling's worker**, so set docling-serve's own per-document limit
   (`DOCLING_SERVE_MAX_DOCUMENT_TIMEOUT`) at or below this, or the window
   overfills with orphans.
+- **`pending` in Docling for longer than `DOCLING_QUEUE_TIMEOUT`**, measured from
+  `claimed_at` → `failed`, kind `conversion_stalled`. Catches a task Docling
+  accepted and never started.
 - **Docling unreachable** on poll → inconclusive; retry with backoff. On submit →
   release the claim (back to `pending`, no attempt counted) and stop
   dispatching until the next backstop run.
@@ -286,9 +299,18 @@ and the costs above (memory, lost-on-restart, FIFO) come back.
   the window meanwhile.
 - **Fetch fails conclusively** (404/403) → `failed`, stage `fetch`. The next
   scan tombstones it if it is really gone.
-- **A lost await job** (worker died) → the recurring sweep finds `converting`
-  documents with a task id and no pending await job and enqueues one; with no
-  task id and a stale claim, it releases them.
+- **What the next scan retries.** A failed document is wanted again at the
+  same version unless the failure was Docling's verdict on the bytes
+  (`conversion_rejected`, `conversion_stalled` — `Document::FILE_VERDICTS`).
+  Those wait for the file to change, or for a reprocess, so a file that hangs
+  Docling isn't resent on every scan.
+- **A lost await job** (worker died) → `Ingestion::SweepJob` finds `converting`
+  documents with a task id whose poll heartbeat (`updated_at`) has gone quiet,
+  bumps `await_generation` and starts a new chain of polls; a chain carrying an
+  older generation stops at its next run, so a slow chain and its replacement
+  never both poll. A claim with no task id that has gone stale is released;
+  `SubmitJob` checks `claimed_at` before recording its task, so a slow submit
+  can't overwrite a newer claim. Documents stuck `indexing` are indexed again.
 
 ### What the result is kept as
 
@@ -298,36 +320,40 @@ indexing failure — Ollama down, say — retries without re-converting, and so
 does a later re-embed after an embedding-model change. Request images as
 placeholders (`image_export_mode`) to keep it small.
 
-### What else changes
+### What else changed
 
-- **Unchanged content.** The checksum short-circuit moves from `ImportItemJob`
-  into dispatch: fetched bytes matching a processed document's checksum mean
-  write `source_version`, clear `wanted_version`, release the slot, submit
-  nothing.
-- **Stopping a sync.** The stop action does the abandon work itself: destroy the
-  run's never-fetched documents, clear `wanted_version` on the rest. Nothing
-  queued has to notice later.
-- **Source reprocess.** `SourceReprocess` stops being a window of its own: it
-  marks its candidates `pending` at priority 50 in batches as the dispatcher
-  drains them, and cancelling it stops the marking. The global window replaces
-  the per-source one.
-- **Sync.** `BACKLOG_LIMIT`, `backlogged?` and the 1.12.1 pause go. The scan
-  still pauses on its own 429s.
-- **`processing_finished?`** and pipeline stats count `pending`, `converting`
-  and `indexing` as unsettled. The document page can show Docling's queue
-  position while `converting`.
-- **Queues.** The `docling` pool now only does waiting work (fetch, upload,
-  long-poll), so its thread count follows `DOCLING_MAX_IN_FLIGHT` plus room for
-  dispatch, rather than limiting conversion. The DB pool formula in
-  `config/database.yml` follows it.
+- **Unchanged content.** The checksum short-circuit lives in `SubmitJob`:
+  fetched bytes matching a processed document's checksum settle the version,
+  release the slot and submit nothing.
+- **Collections.** `SubmitJob` feeds the source's collections on every
+  submit, not only after a fetch: a tombstone that comes back keeps its file
+  but lost its memberships.
+- **Uploads and single reprocess** mark the document `pending` in band `0`
+  and enqueue a dispatch.
+- **Stopping a sync.** `SourceSync#stop!` does the abandon work itself:
+  destroy the run's never-fetched documents, clear `wanted_version` on the
+  rest. Documents already `converting` finish.
+- **Source reprocess.** `Sources::ReprocessJob` keeps its window, but only
+  marks candidates `pending` in band `50`; cancelling it stops the marking.
+- **Sync.** `BACKLOG_LIMIT`, `backlogged?` and the 1.12.1 pause are gone. The
+  scan still pauses on its own 429s.
+- **`processing_finished?`** and `pipeline_statuses` count `pending`,
+  `converting`, `indexing`, and a changed document still waiting under its
+  old status, as unsettled.
+- **Queues.** The `docling` pool only does waiting work (fetch, upload,
+  poll, dispatch, sweep), so its thread count is
+  `DOCLING_MAX_IN_FLIGHT + 2` rather than a limit on conversion. The DB pool
+  formula in `config/database.yml` follows it. `IndexJob` runs on the
+  general pool.
 
 ### Config
 
 | Setting | Replaces | Meaning |
 |---|---|---|
 | `DOCLING_MAX_IN_FLIGHT` | `DOCLING_JOB_CONCURRENCY` | Documents claimed or inside Docling at once |
-| `DOCLING_CONVERSION_TIMEOUT` | the client's 300s | How long a `started` task may run before Archyve fails it |
-| `DOCLING_POLL_WAIT` | — | Seconds each long-poll holds open; default 30 |
+| `DOCLING_CONVERSION_TIMEOUT` | the client's 300s | How long a `started` task may run before Archyve fails it; default 900 |
+| `DOCLING_QUEUE_TIMEOUT` | — | How long after its claim a task may still be `pending` in Docling; default 3600 |
+| `DOCLING_POLL_INTERVAL` | — | Seconds between polls of one task; default 5 |
 
 docling-serve's own `DOCLING_SERVE_MAX_DOCUMENT_TIMEOUT` should sit at or below
 `DOCLING_CONVERSION_TIMEOUT`. Check the endpoint names and status values against
@@ -335,19 +361,21 @@ the pinned docling-serve version.
 
 ### Rollout
 
-Documents `processing` under the old job and `ImportItemJob`s still queued at
-deploy time: a migration sets `processing` documents back to `pending`, and
-`ImportItemJob` / `ProcessDocumentJob` remain for one release as shims that
-convert their arguments into `wanted_version` / `pending` and return.
+A migration sets documents left `processing` by the old job back to
+`pending`. `ImportItemJob` and `ProcessDocumentJob` remain for one release as
+shims, so jobs queued before the upgrade still land: the first records its
+version as `wanted_version`, the second only dispatches (its document is
+already `pending`). A `pending` document with no file — created by a scan
+whose import never ran — is fetched whatever version is wanted.
 
 ### Reprocessing a document in flight
 
-Not allowed, for now. `reprocessable?` becomes false while a document is
-`pending`, `converting` or `indexing`, and `DocumentsController#reprocess`
-refuses it. The button is disabled to match. It sits outside the broadcast
-region (it needs a CSRF token), so it no longer follows the
-pipeline on its own: it has to be driven from the live region, or re-enabled
-by the page's own poll.
+Not allowed, for now. `reprocessable?` is false unless a document is
+`processed` or `failed`, and `DocumentsController#reprocess` refuses
+otherwise. The button sits outside the broadcast region (it needs a CSRF
+token), so it follows the region through CSS instead: `Detail` renders
+`data-in-flight`, and the button is dimmed and unclickable while a
+`group/document` ancestor has a descendant with it set.
 
 ## RAG as a tool (not blind context stuffing)
 
@@ -938,9 +966,9 @@ general rather than crawler-specific:
   rows are folders still to list, and `listed` rows stay out of the histogram.
   It calls `run.checkpoint!` between folders, so a stretch of folders yielding
   nothing still honours the budget and the heartbeat. A resumable scan that
-  hits an endpoint's 429 pauses rather than failing. It also pauses once
-  `SourceSync::BACKLOG_LIMIT` of its documents are still pending or processing,
-  so listing can't hold the endpoint's quota while imports wait for it.
+  hits an endpoint's 429 pauses rather than failing. Listing never waits on
+  the pipeline: the scan fetches nothing, so it doesn't compete with
+  conversion for the endpoint's quota.
 - **`authoritative_scan?(run)` gates tombstoning.** Absence from a listing means
   deleted; absence from a crawl means *not reached*. It takes the run because
   the answer is a property of the pass — for the crawler, whether the frontier

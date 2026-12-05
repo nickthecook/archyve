@@ -30,10 +30,6 @@ module Docling
     # that to the UI task (likely via the async JSON-body endpoint).
     TO_FORMAT = "json".freeze
 
-    # Extra read time on top of a long-poll's `wait`, so the connection doesn't
-    # give up just as docling answers.
-    POLL_GRACE = 10
-
     def initialize(base_url: ENV.fetch("DOCLING_URL", "http://localhost:5001"), timeout: 300)
       @conn = Http.connection(base_url, timeout: timeout)
     end
@@ -54,13 +50,8 @@ module Docling
 
     # Holds the request open for up to `wait` seconds, answering as soon as the
     # task changes state.
-    def poll(task_id, wait:)
-      translating_errors(task_id:) do
-        response = @conn.get(format(STATUS_PATH, task_id), { wait: }) do |request|
-          request.options.timeout = wait + POLL_GRACE
-        end
-        Task.from(JSON.parse(response.body))
-      end
+    def poll(task_id)
+      translating_errors(task_id:) { Task.from(JSON.parse(@conn.get(format(STATUS_PATH, task_id)).body)) }
     end
 
     def result(task_id)

@@ -16,13 +16,13 @@ RSpec.describe Sources::ReprocessJob do
     let!(:documents) { Array.new(3) { document_with_file } }
 
     context "with documents to hand over" do
-      it "enqueues one conversion per document" do
-        expect { run_job }.to have_enqueued_job(ProcessDocumentJob).exactly(3).times
+      it "dispatches" do
+        expect { run_job }.to have_enqueued_job(Ingestion::DispatchJob)
       end
 
       it "queues them behind anything a person is waiting on" do
-        expect { run_job }
-          .to have_enqueued_job(ProcessDocumentJob).at_priority(described_class::PRIORITY).exactly(3).times
+        run_job
+        expect(documents.map { it.reload.dispatch_priority }.uniq).to eq([Document::DISPATCH_PRIORITIES[:background]])
       end
 
       it "marks them pending without rebuilding every document's page to say so" do
@@ -42,7 +42,7 @@ RSpec.describe Sources::ReprocessJob do
       before { run.cancel! }
 
       it "hands over nothing further" do
-        expect { run_job }.not_to have_enqueued_job(ProcessDocumentJob)
+        expect { run_job }.not_to have_enqueued_job(Ingestion::DispatchJob)
       end
 
       it "does not schedule itself again" do
@@ -54,7 +54,7 @@ RSpec.describe Sources::ReprocessJob do
       before { stub_const("#{described_class}::WINDOW", 0) }
 
       it "hands over nothing this pass" do
-        expect { run_job }.not_to have_enqueued_job(ProcessDocumentJob)
+        expect { run_job }.not_to have_enqueued_job(Ingestion::DispatchJob)
       end
 
       it "keeps the run going, because the work is still to come" do

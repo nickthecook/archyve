@@ -23,6 +23,14 @@ RSpec.describe SourceSync do
       end
     end
 
+    context "with a changed document waiting for dispatch" do
+      before { create(:document, source:, source_sync: sync, status: "processed", wanted_version: "v2") }
+
+      it "counts it as pending" do
+        expect(result).to eq({ "pending" => 1 })
+      end
+    end
+
     context "with documents from a different run" do
       before do
         create(:document, source: source, source_sync: sync, status: "processed")
@@ -66,7 +74,13 @@ RSpec.describe SourceSync do
     end
 
     context "when a document is mid-pipeline" do
-      before { create(:document, source: source, source_sync: sync, status: "processing") }
+      before { create(:document, source: source, source_sync: sync, status: "converting") }
+
+      it { expect(result).to be(false) }
+    end
+
+    context "when a changed document is waiting for dispatch" do
+      before { create(:document, source:, source_sync: sync, status: "processed", wanted_version: "v2") }
 
       it { expect(result).to be(false) }
     end
@@ -80,49 +94,37 @@ RSpec.describe SourceSync do
     end
   end
 
-  describe "#backlogged?" do
-    let(:result) { sync.backlogged? }
+  describe "#stop!" do
+    let(:result) { sync.stop! }
+    let(:sync) { create(:source_sync, source:) }
+    let(:doc_options) { {} }
+    let!(:document) { create(:document, source:, source_sync: sync, wanted_version: "v2", **doc_options) }
 
-    before { stub_const("SourceSync::BACKLOG_LIMIT", 2) }
+    context "with a document it created and never fetched" do
+      let(:doc_options) { { status: "pending" } }
 
-    context "with fewer documents in the pipeline than the limit" do
-      before { create(:document, source: source, source_sync: sync, status: "pending") }
-
-      it { expect(result).to be(false) }
-    end
-
-    context "with the limit reached" do
-      before do
-        create(:document, source: source, source_sync: sync, status: "pending")
-        create(:document, source: source, source_sync: sync, status: "processing")
+      it "discards it, since the next scan recreates it" do
+        result
+        expect(Document.exists?(document.id)).to be(false)
       end
-
-      it { expect(result).to be(true) }
     end
 
-    context "with the limit reached only by finished documents" do
-      before { create_list(:document, 2, source: source, source_sync: sync, status: "processed") }
+    context "with a changed document waiting for dispatch" do
+      let(:doc_options) { { status: "processed" } }
 
-      it { expect(result).to be(false) }
-    end
-
-    context "with the limit reached only by counting a document stuck processing" do
-      before do
-        create(:document, source: source, source_sync: sync, status: "pending")
-        create(:document, source: source, source_sync: sync, status: "processing",
-          updated_at: (SourceSync::STALL_AFTER + 1.minute).ago)
+      it "stops wanting the new version" do
+        result
+        expect(document.reload).to have_attributes(status: "processed", wanted_version: nil)
       end
-
-      it { expect(result).to be(false) }
     end
 
-    context "with the limit reached by documents queued longer than STALL_AFTER" do
-      before do
-        create_list(:document, 2, source: source, source_sync: sync, status: "pending",
-          updated_at: (SourceSync::STALL_AFTER + 1.minute).ago)
-      end
+    context "with a document already converting" do
+      let(:doc_options) { { status: "converting" } }
 
-      it { expect(result).to be(true) }
+      it "lets it finish" do
+        result
+        expect(document.reload.wanted_version).to eq("v2")
+      end
     end
   end
 

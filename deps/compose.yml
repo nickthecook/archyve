@@ -26,7 +26,7 @@ services:
   docling:
     # Structure-aware document extraction. CPU image (no GPU dep for local dev).
     # UI playground at http://localhost:5001/ui, API docs at /docs.
-    image: quay.io/docling-project/docling-serve-cpu:latest
+    image: quay.io/docling-project/docling-serve-cpu:v1.41.0
     environment:
       DOCLING_SERVE_ENABLE_UI: "1"
     ports:

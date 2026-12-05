@@ -106,7 +106,7 @@ class SourcesController < ApplicationController
     # broadcast it — before this request has finished redirecting, and a marker
     # written afterwards would then look newer than the run it was waiting for.
     @source.request_sync!
-    Sources::SyncJob.perform_later(@source)
+    Sources::SyncJob.perform_later(@source, "manual")
 
     redirect_to source_path(@source), notice: "Sync started."
   end

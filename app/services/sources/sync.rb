@@ -7,9 +7,9 @@ module Sources
   # with a stable external_id and a version token) and "give me this one's
   # bytes" (#read) — and it can be synced by this class unchanged.
   #
-  # What it does *not* do is fetch or process anything: each changed item is
-  # handed to Sources::ImportItemJob, so one unreadable file or one slow
-  # download can't stall the scan or lose the rest of the diff.
+  # What it does *not* do is fetch or process anything: it records the version
+  # it wants on each changed document and leaves the fetching to dispatch. See
+  # "Asynchronous extraction" in docs/architecture.md.
   #
   # ## Scans that don't finish in one go
   #
@@ -65,8 +65,9 @@ module Sources
 
     def self.call(...) = new(...).call
 
-    def initialize(source)
+    def initialize(source, trigger: :scheduled)
       @source = source
+      @trigger = trigger
       @counts = Hash.new(0)
     end
 
@@ -97,11 +98,12 @@ module Sources
 
     private
 
-    attr_reader :source, :counts
+    attr_reader :source, :counts, :band
 
     # The run to reconcile against: whatever pass was left part-finished, or a
     # new one. Counts are seeded from the row so `finish` can go on writing
-    # totals rather than deltas.
+    # totals rather than deltas. A Sync now that resumes a scheduled run makes
+    # the rest of it a Sync now.
     def resume_or_start
       run = source.syncs.paused.recent.first
 
@@ -111,7 +113,9 @@ module Sources
       else
         run = source.syncs.create!(started_at: Time.current, last_progress_at: Time.current)
       end
+      run.update!(trigger: :manual) if @trigger == :manual
 
+      @band = Document::DISPATCH_PRIORITIES.fetch(run.triggered_manual? ? :now : :scheduled)
       run
     end
 
@@ -119,7 +123,7 @@ module Sources
     #
     #   :drained    the source ran out of items — the only complete view of it,
     #               and so the only one allowed to tombstone
-    #   :paused     the budget ran out, or the pipeline fell behind
+    #   :paused     the budget ran out, or the endpoint asked us to slow down
     #   :abandoned  something retired this run while we were working
     #
     # Each of the two early exits is a `throw` rather than an exception: it
@@ -134,7 +138,7 @@ module Sources
     def scan(run)
       run.checkpoint = lambda do
         stand_down_if_retired(run)
-        pause_if_due(run)
+        pause_if_due
       end
 
       outcome = catch(:end_pass) do
@@ -166,9 +170,9 @@ module Sources
         # One bad item shouldn't cost us the other thousand: count it, log it,
         # keep scanning.
         #
-        # Note what can actually land here — reconcile only reads our own tables,
-        # writes the document row, and enqueues. Nothing touches the source's
-        # bytes, which ImportItemJob does later on a worker. So these are
+        # Note what can actually land here — reconcile only reads and writes our
+        # own tables. Nothing touches the source's bytes, which
+        # Ingestion::SubmitJob fetches later on a worker. So these are
         # bookkeeping errors, not read errors, and the UI calls them "errored"
         # rather than anything implying we tried to read the file.
         #
@@ -181,17 +185,15 @@ module Sources
         Rails.logger.error("Source #{source.id} failed on #{item.external_id}: #{e.class}: #{e.message}")
       end
 
-      pause_if_due(run)
+      pause_if_due
     end
 
     def stand_down_if_retired(run)
       throw :end_pass, :abandoned unless record_progress(run)
     end
 
-    # A backlogged scan pauses rather than listing on: imports need the same
-    # endpoint quota, and a scan that keeps it leaves the pipeline idle.
-    def pause_if_due(run)
-      throw :end_pass, :paused if out_of_budget? || (source.resumable_scan? && run.backlogged?)
+    def pause_if_due
+      throw :end_pass, :paused if out_of_budget?
     end
 
     # Against the run rather than in memory: tombstoning happens on whichever pass
@@ -216,11 +218,10 @@ module Sources
 
       if document.nil?
         counts[:created] += 1
-        import(create_document(item, run), item)
+        create_document(item, run)
       elsif changed?(document, item)
         counts[:updated] += 1
-        document.update!(**description(document, item), source_sync: run, last_seen_sync: run)
-        import(document, item)
+        document.update!(**description(document, item), **wanted(document, item), source_sync: run, last_seen_sync: run)
       else
         counts[:unchanged] += 1
         redescribe(document, item, run)
@@ -280,31 +281,31 @@ module Sources
     #   - a document we had tombstoned is back in the source — its token may well
     #     be unchanged, since a file restored from a backup keeps its mtime, but
     #     its chunks are gone;
-    #   - the last attempt failed. This is what makes "the next sync retries it"
-    #     true, and it is the reason these jobs need no ActiveJob retries: a
-    #     failed document is picked up again on the next scan. Without it, a
-    #     document whose ingest failed *after* its version was recorded would sit
-    #     failed forever, because every later scan would call it unchanged.
+    #   - the last attempt failed for a reason other than the file itself. This
+    #     is what makes "the next sync retries it" true, and it is the reason
+    #     these jobs need no ActiveJob retries.
     def changed?(document, item)
-      document.source_version != item.version || document.removed? || document.failed?
+      document.source_version != item.version || document.removed? || document.retry_on_scan?
+    end
+
+    # A scan never lowers the band of a document already waiting. One that
+    # isn't waiting still carries the band of its last run, which says nothing.
+    def wanted(document, item)
+      waiting = document.pending? || document.wanted_version.present?
+      priority = waiting ? [document.dispatch_priority, band].min : band
+      status = document.removed? ? :pending : document.status
+
+      { wanted_version: item.version, dispatch_priority: priority, status: }
     end
 
     def create_document(item, run)
       # Built off Document rather than the association, so an item that fails to
       # validate isn't left in source.documents for the next autosave to choke on.
       document = Document.new(source:, external_id: item.external_id, status: :pending,
-        source_sync: run, last_seen_sync: run)
+        wanted_version: item.version, dispatch_priority: band, source_sync: run, last_seen_sync: run)
       document.assign_attributes(description(document, item))
       document.save!
       document
-    end
-
-    # source_version is intentionally *not* written here — ImportItemJob sets it
-    # once the bytes are actually in hand. Until then the document still carries
-    # the version it was last successfully ingested at, so an import that fails
-    # is picked up again by the next scan rather than being recorded as done.
-    def import(document, item)
-      ImportItemJob.perform_later(document, item.version)
     end
 
     # Anything the source no longer reports has left it: tombstone it and drop

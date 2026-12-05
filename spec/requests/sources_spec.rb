@@ -901,7 +901,7 @@ RSpec.describe "Sources", type: :request do
 
       it "enqueues a scan" do
         expect { post sync_source_path(source) }
-          .to have_enqueued_job(Sources::SyncJob).with(source)
+          .to have_enqueued_job(Sources::SyncJob).with(source, "manual")
       end
 
       # Without this the page has nothing to watch until the run exists, and the

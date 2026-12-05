@@ -14,7 +14,8 @@ class Views::Sources::LastScan < Components::Base
 
   METER = {
     "processed" => "bg-ok",
-    "processing" => "bg-accent",
+    "indexing" => "bg-accent/60",
+    "converting" => "bg-accent",
     "pending" => "bg-line-2",
     "failed" => "bg-danger"
   }.freeze
@@ -193,8 +194,6 @@ class Views::Sources::LastScan < Components::Base
     if wait
       plain "paused — #{@source.endpoint.type_label} asked us to slow down, resuming in about " \
             "#{distance_of_time_in_words(wait)}"
-    elsif @sync.backlogged?
-      plain "paused — waiting for processing to catch up"
     else
       plain "scanning — paused between passes"
     end
