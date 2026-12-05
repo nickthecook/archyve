@@ -328,6 +328,12 @@ RSpec.describe "Conversations", type: :request do
         expect(response.body).to include(%(id="#{Views::Conversations::DeleteButton.dom_id(conversation)}"))
       end
 
+      it "refreshes in place when a question is sent, rather than scrolling to the top" do
+        request
+        expect(response.body).to include(%(name="turbo-refresh-scroll" content="preserve"))
+          .and include(%(data-turbo-action="replace"))
+      end
+
       context "and a turn is still answering" do
         before { create(:message, conversation:, role: "assistant", position: 2) }
 
@@ -607,13 +613,11 @@ RSpec.describe "Conversations", type: :request do
         expect(Chat::RespondJob).to have_received(:perform_later)
       end
 
-      # The redirect is a full page load, and on a phone a conversation of any
-      # length puts the new turn below the fold — so landing at the top shows
-      # the asker the start of a chat they have already read.
-      it "lands on the question just asked rather than the top of the page" do
+      # A #fragment would make the URL differ from the page Turbo is on, so it
+      # would load the page fresh at the top rather than refresh it in place.
+      it "goes back to the transcript it was asked from" do
         request
-        question = conversation.messages.user.last
-        expect(response).to redirect_to(conversation_path(conversation, anchor: "message_#{question.id}"))
+        expect(response).to redirect_to(conversation_path(conversation))
       end
     end
 
@@ -630,11 +634,10 @@ RSpec.describe "Conversations", type: :request do
       end
     end
 
-    # Nothing was asked, so there is nothing to land on.
     context "when the box was empty" do
       let(:conversation) { create(:conversation, user: current_user) }
 
-      it "goes back to the transcript without an anchor" do
+      it "goes back to the transcript" do
         post conversation_messages_path(conversation), params: { message: "   " }
         expect(response).to redirect_to(conversation_path(conversation))
       end

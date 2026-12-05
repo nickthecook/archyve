@@ -26,6 +26,7 @@ class Views::Conversations::Show < Views::Base
   private
 
   def page_title = @conversation.title.presence || "Chat"
+  def refresh_in_place? = true
 
   def back_link
     render Views::Breadcrumb.new(*trail, @conversation.title.presence || "Untitled chat") { delete_button }
@@ -82,7 +83,10 @@ class Views::Conversations::Show < Views::Base
       action: conversation_messages_path(@conversation), method: "post",
       data: {
         controller: "composer",
-        action: "keydown.ctrl+enter@document->composer#submit keydown.meta+enter@document->composer#submit"
+        action: "keydown.ctrl+enter@document->composer#submit keydown.meta+enter@document->composer#submit",
+        # Turbo only counts a redirect as a refresh on a "replace" visit, and
+        # it infers one only when the URLs match exactly, #fragment included.
+        turbo_action: "replace"
       },
       class: "flex flex-col gap-3 rounded-lg border border-line-2 bg-ink/60 p-4"
     ) do

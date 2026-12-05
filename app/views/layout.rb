@@ -16,10 +16,11 @@ class Views::Layout < Phlex::HTML
   # deprecated `helpers` proxy. (Layout is a plain Phlex::HTML, not Components::Base.)
   register_value_helper :cookies
 
-  def initialize(title: nil, contained: true, wide: false)
+  def initialize(title: nil, contained: true, wide: false, refresh_in_place: false)
     @title = title
     @contained = contained
     @wide = wide
+    @refresh_in_place = refresh_in_place
   end
 
   def view_template
@@ -31,6 +32,7 @@ class Views::Layout < Phlex::HTML
         favicon
         csrf_meta_tags
         csp_meta_tag
+        refresh_in_place_tags if @refresh_in_place
         stylesheet_link_tag("fonts", "data-turbo-track": "reload")
         stylesheet_link_tag("tailwind", "data-turbo-track": "reload")
         stylesheet_link_tag("landing", "data-turbo-track": "reload")
@@ -45,6 +47,13 @@ class Views::Layout < Phlex::HTML
   end
 
   private
+
+  # A form that redirects back to the page it was posted from morphs the page
+  # in place and keeps the scroll position, instead of reloading at the top.
+  def refresh_in_place_tags
+    meta(name: "turbo-refresh-method", content: "morph")
+    meta(name: "turbo-refresh-scroll", content: "preserve")
+  end
 
   def favicon
     icon = Brand.current.tab_icon

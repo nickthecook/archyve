@@ -17,7 +17,7 @@ class Views::Base < Components::Base
   end
 
   def around_template
-    render Views::Layout.new(title: page_title, contained: contained?, wide: wide?) do
+    render Views::Layout.new(title: page_title, contained: contained?, wide: wide?, refresh_in_place: refresh_in_place?) do
       super
     end
   end
@@ -25,4 +25,5 @@ class Views::Base < Components::Base
   def page_title = nil
   def contained? = true
   def wide? = false
+  def refresh_in_place? = false
 end
