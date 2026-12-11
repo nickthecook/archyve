@@ -19,12 +19,12 @@ default: &default
   # https://guides.rubyonrails.org/configuring.html#database-pooling
   #
   # Sized for the busiest *process*, which is the Solid Queue worker rather
-  # than Puma: config/queue.yml gives it JOB_THREADS job threads, and the
+  # than Puma: config/queue.yml gives each worker its own thread count, and the
   # process needs one more for its heartbeat. Starve that heartbeat and the
   # worker is pruned as dead while still running — it polls on forever without
   # claiming anything, and jobs stop silently. Spare slots are free; the pool
   # opens connections lazily.
-  pool: <%= [ENV.fetch("RAILS_MAX_THREADS", 3), ENV.fetch("JOB_THREADS", 8), ENV.fetch("DOCLING_MAX_IN_FLIGHT", 4).to_i + 2].map(&:to_i).max + 2 %>
+  pool: <%= [ENV.fetch("RAILS_MAX_THREADS", 3), ENV.fetch("JOB_THREADS", 8), ENV.fetch("DEFAULT_JOB_THREADS", 4), ENV.fetch("DOCLING_MAX_IN_FLIGHT", 4).to_i + 2].map(&:to_i).max + 2 %>
 
 
 # Dev/test connect over TCP to the Postgres container in deps/compose.yaml.

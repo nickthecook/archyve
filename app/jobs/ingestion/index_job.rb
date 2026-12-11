@@ -1,6 +1,6 @@
 module Ingestion
   # Chunks, embeds and stores a document from the Docling result AwaitJob kept.
-  # Docling is done with it by now, so this runs on the general pool.
+  # Docling is done with it by now, so this runs on the ingestion pool.
   class IndexJob < ApplicationJob
     queue_as :ingestion
 

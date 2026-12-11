@@ -219,9 +219,11 @@ module Sources
       if document.nil?
         counts[:created] += 1
         create_document(item, run)
+        wake_dispatch
       elsif changed?(document, item)
         counts[:updated] += 1
         document.update!(**description(document, item), **wanted(document, item), source_sync: run, last_seen_sync: run)
+        wake_dispatch
       else
         counts[:unchanged] += 1
         redescribe(document, item, run)
@@ -296,6 +298,15 @@ module Sources
       status = document.removed? ? :pending : document.status
 
       { wanted_version: item.version, dispatch_priority: priority, status: }
+    end
+
+    # Once per pass: an idle pipeline has no freed slot to dispatch from, and
+    # after the first claim each freed slot dispatches the next.
+    def wake_dispatch
+      return if @dispatch_woken
+
+      @dispatch_woken = true
+      Ingestion::DispatchJob.perform_later
     end
 
     def create_document(item, run)

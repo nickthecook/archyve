@@ -11,13 +11,21 @@ default: &default
       processes: 1
       polling_interval: 1
 
-    # Everything else, one pool for both queues. This work is overwhelmingly
-    # spent waiting — on Ollama, or on whatever a source is reading from — so
-    # threads are cheap here and starvation is the real risk: a single long
-    # scan holding one used to leave few for everything else.
-    - queues: [ default, ingestion ]
+    # Scans and indexing. This work is overwhelmingly spent waiting — on
+    # Ollama, or on whatever a source is reading from — so threads are cheap
+    # here and starvation is the real risk: a single long scan holding one
+    # used to leave few for everything else.
+    - queues: ingestion
       threads: <%= ENV.fetch("JOB_THREADS", 8) %>
       processes: <%= ENV.fetch("JOB_CONCURRENCY", 1) %>
+      polling_interval: 1
+
+    # Chat replies, plus light housekeeping. Apart from ingestion because a
+    # large sync queues an IndexJob per document, enough to hold every thread
+    # in a shared pool and leave a chat waiting behind them.
+    - queues: default
+      threads: <%= ENV.fetch("DEFAULT_JOB_THREADS", 4) %>
+      processes: 1
       polling_interval: 1
 
 development:

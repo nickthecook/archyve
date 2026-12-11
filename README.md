@@ -50,7 +50,8 @@ configuration from the environment it runs in:
 | `ARCHYVE_DISABLE_OCR` | Set to `true` to tell Docling never to OCR, whatever a source or upload asks for. |
 | `ARCHYVE_RECORD_API_CALLS`, `ARCHYVE_RECORD_INCOMING_API_CALLS` | Default for recording outgoing and incoming API calls; changeable in Settings. |
 | `DOCLING_MAX_IN_FLIGHT` etc. | How documents are fed to Docling; see below. |
-| `JOB_THREADS`, `JOB_CONCURRENCY` | Threads and processes for background jobs other than Docling's (default 8 and 1). |
+| `JOB_THREADS`, `JOB_CONCURRENCY` | Threads and processes for scanning and indexing (default 8 and 1). |
+| `DEFAULT_JOB_THREADS` | Threads for chat replies and housekeeping jobs (default 4). |
 | `RAILS_MAX_THREADS`, `WEB_CONCURRENCY` | Puma threads and processes. |
 | `RAILS_LOG_LEVEL` | Log level (default `info`). |
 

@@ -159,9 +159,9 @@ Three moving parts:
 
 1. **Scan records; it doesn't fetch.** `Sources::Sync#reconcile` creates a new
    document, or marks a changed one, with the version it wants
-   (`documents.wanted_version`) and enqueues nothing. A changed document keeps
-   its status and its chunks — it stays searchable on the old content until the
-   new conversion lands.
+   (`documents.wanted_version`), and enqueues one dispatch per pass. A changed
+   document keeps its status and its chunks — it stays searchable on the old
+   content until the new conversion lands.
 2. **Dispatch claims; submit fetches and sends.** `Ingestion::DispatchJob`
    claims the next documents for the free slots (`Ingestion::Dispatch`), and
    one `Ingestion::SubmitJob` per claim fetches the bytes from the source if
@@ -257,9 +257,10 @@ ahead of every source's scheduled work.
 
 ### Refilling the window
 
-Dispatch runs **when a slot frees** — the await job enqueues one on success,
-failure or loss — and on a **recurring backstop** (every minute) for what events
-miss: a restart, a released claim, the first work after a quiet period.
+Dispatch runs **when work arrives** — an upload, a reprocess, or the first
+document a scan pass marks — **when a slot frees** — the await job enqueues one
+on success, failure or loss — and on a **recurring backstop** (every minute)
+for what events miss: a restart, a released claim.
 
 Archyve notices a finished task within `DOCLING_POLL_INTERVAL`, so the window
 only has to cover workers plus that and the latency of a fetch and upload.
@@ -344,7 +345,8 @@ placeholders (`image_export_mode`) to keep it small.
   poll, dispatch, sweep), so its thread count is
   `DOCLING_MAX_IN_FLIGHT + 2` rather than a limit on conversion. The DB pool
   formula in `config/database.yml` follows it. `IndexJob` runs on the
-  general pool.
+  `ingestion` pool, which `default` (chat replies) no longer shares: a large
+  sync's IndexJobs could hold every thread of a shared pool.
 
 ### Config
 

@@ -151,6 +151,38 @@ RSpec.describe Sources::Sync do
       end
     end
 
+    describe "waking dispatch" do
+      context "with several files the source has never seen" do
+        before do
+          write("one.md")
+          write("two.md")
+        end
+
+        it "dispatches once for the pass" do
+          expect { result }.to have_enqueued_job(Ingestion::DispatchJob).exactly(:once)
+        end
+      end
+
+      context "with a file whose version token has moved" do
+        before do
+          write("changed.md")
+          create(:document, source:, external_id: "changed.md", source_version: "stale-token", status: "processed")
+        end
+
+        it { expect { result }.to have_enqueued_job(Ingestion::DispatchJob).exactly(:once) }
+      end
+
+      context "with nothing new or changed" do
+        before do
+          write("stable.md")
+          create(:document, source:, external_id: "stable.md",
+            source_version: current_version("stable.md"), status: "processed")
+        end
+
+        it { expect { result }.not_to have_enqueued_job(Ingestion::DispatchJob) }
+      end
+    end
+
     context "with a document whose file is gone from the folder" do
       let!(:document) do
         create(:document, source: source, external_id: "deleted.md",
