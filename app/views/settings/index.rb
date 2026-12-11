@@ -2,7 +2,7 @@
 
 class Views::Settings::Index < Views::Base
   def initialize(people_count:, server_count:, model_count:, endpoint_count:, agent_count:, rounds:,
-    record_api_calls:, record_incoming_api_calls:, branded:, feedback_count:)
+    record_api_calls:, record_incoming_api_calls:, branded:, feedback_count:, build:)
     @people_count = people_count
     @server_count = server_count
     @model_count = model_count
@@ -13,6 +13,7 @@ class Views::Settings::Index < Views::Base
     @record_incoming_api_calls = record_incoming_api_calls
     @branded = branded
     @feedback_count = feedback_count
+    @build = build
   end
 
   def view_template
@@ -71,6 +72,7 @@ class Views::Settings::Index < Views::Base
     end
 
     preferences
+    p(class: "mt-12 text-xs text-faint") { "Archyve #{@build}" }
   end
 
   private

@@ -55,5 +55,8 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            ARCHYVE_VERSION=${{ github.ref_name }}
+            ARCHYVE_REVISION=${{ github.sha }}
           cache-from: type=gha
           cache-to: type=gha,mode=max

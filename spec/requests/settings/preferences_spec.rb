@@ -9,6 +9,8 @@ RSpec.describe "Settings::Preferences", :unauthenticated, type: :request do
     # debugging — see ApiCall.recording?.
     allow(ENV).to receive(:fetch).and_call_original
     allow(ENV).to receive(:fetch).with("ARCHYVE_RECORD_API_CALLS", nil).and_return(nil)
+    allow(ENV).to receive(:fetch).with("ARCHYVE_VERSION", nil).and_return(nil)
+    allow(ENV).to receive(:fetch).with("ARCHYVE_REVISION", nil).and_return(nil)
     %w[SEARCH READ LISTING].each do |budget|
       allow(ENV).to receive(:fetch).with("ARCHYVE_CHAT_MAX_#{budget}_ROUNDS", nil).and_return(nil)
     end
@@ -26,6 +28,11 @@ RSpec.describe "Settings::Preferences", :unauthenticated, type: :request do
       request
       expect(response.body)
         .to include("Max searches per turn").and include("Max document reads per turn").and include("Max listings per turn")
+    end
+
+    it "shows the version at the bottom" do
+      request
+      expect(response.body).to include("Archyve development")
     end
 
     it "shows what it is currently set to" do

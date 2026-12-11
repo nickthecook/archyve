@@ -31,6 +31,20 @@ RSpec.describe "The corridor", type: :request do
     expect(response.body).to include(current_user.email_address, account_path)
   end
 
+  context "when signed in as an admin", :unauthenticated do
+    before do
+      sign_in(create(:user, :admin))
+      allow(ENV).to receive(:fetch).and_call_original
+      allow(ENV).to receive(:fetch).with("ARCHYVE_VERSION", nil).and_return("v1.4.0")
+      allow(ENV).to receive(:fetch).with("ARCHYVE_REVISION", nil).and_return("3db276a0c1e2f3a4b5c6")
+    end
+
+    it "shows the version under Settings" do
+      request
+      expect(response.body).to include(%(<span class="glimpse">v1.4.0 (3db276a)</span>))
+    end
+  end
+
   it "links to help" do
     request
     expect(response.body).to include(%(href="#{help_path}"))

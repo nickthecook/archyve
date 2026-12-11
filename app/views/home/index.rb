@@ -29,7 +29,7 @@ class Views::Home::Index < Views::Base
       end
       facet("chat", "Chat", conversations_path, @stats[:last_chat] || "see past chats")
       if may?(:admin)
-        facet("settings", "Settings", settings_path, inference_glimpse)
+        facet("settings", "Settings", settings_path, Build.label)
       end
       status
     end
@@ -168,14 +168,6 @@ class Views::Home::Index < Views::Base
       span(class: "name") { name }
       span(class: "glimpse") { glimpse }
     end
-  end
-
-  # A fresh install has no inference server at all, so the corridor has to have
-  # something honest to say before anything is configured.
-  def inference_glimpse
-    return "inference not configured" if @stats[:embedding_model].nil?
-
-    [@stats[:embedding_model], @stats[:host]].compact.join(" · ")
   end
 
   def status

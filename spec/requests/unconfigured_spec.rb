@@ -18,11 +18,6 @@ RSpec.describe "An unconfigured install", :unauthenticated, type: :request do
       expect(response).to have_http_status(:ok)
     end
 
-    it "says inference isn't configured" do
-      request
-      expect(response.body).to include("not configured")
-    end
-
     # The bar asks a question once there is something to answer it. With no
     # chat model it does the thing that still works rather than posting a
     # question into the void.

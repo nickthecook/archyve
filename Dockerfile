@@ -72,6 +72,11 @@ COPY --chown=rails:rails --from=build /rails /rails
 # Generated keys and uploaded files outlive the container even without a named volume.
 VOLUME ["/rails/keys", "/rails/storage"]
 
+# Last, because they change on every build and would invalidate every layer after them.
+ARG ARCHYVE_VERSION ARCHYVE_REVISION
+ENV ARCHYVE_VERSION=$ARCHYVE_VERSION \
+    ARCHYVE_REVISION=$ARCHYVE_REVISION
+
 # Entrypoint prepares the database.
 ENTRYPOINT ["/rails/bin/docker-entrypoint"]
 

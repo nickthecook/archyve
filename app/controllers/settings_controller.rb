@@ -12,7 +12,8 @@ class SettingsController < ApplicationController
       record_api_calls: Setting.record_api_calls?,
       record_incoming_api_calls: Setting.record_incoming_api_calls?,
       branded: Setting.where("key LIKE 'brand.%'").exists?,
-      feedback_count: Feedback.count
+      feedback_count: Feedback.count,
+      build: Build.label
     )
   end
 
