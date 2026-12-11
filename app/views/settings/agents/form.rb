@@ -67,7 +67,7 @@ class Views::Settings::Agents::Form < Views::Base
   end
 
   def prompt_field
-    field("Prompt", "Its voice, identity and purpose. Each toolset adds the rules its tools depend on, and the instance purpose goes last.") do
+    field("Prompt", "Its voice, identity and purpose. Each toolset adds the rules its tools depend on.") do
       textarea(
         name: "agent[prompt]", rows: "5",
         data: { controller: "autogrow", action: "input->autogrow#resize" },

@@ -41,20 +41,6 @@ RSpec.describe "Settings::Agents", :unauthenticated, type: :request do
       end
     end
 
-    it "offers the instance purpose" do
-      request
-      expect(response.body).to include("Instance purpose")
-    end
-
-    context "when a purpose has been set" do
-      before { Setting["chat.instance_purpose"] = "Answer questions for my family." }
-
-      it "shows it" do
-        request
-        expect(response.body).to include("Answer questions for my family.")
-      end
-    end
-
     context "when signed in as a curator" do
       let(:user) { create(:user, :curator) }
 

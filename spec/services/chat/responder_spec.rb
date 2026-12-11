@@ -223,16 +223,6 @@ RSpec.describe Chat::Responder do
       end
     end
 
-    context "when an admin has set an instance purpose" do
-      before { Setting["chat.instance_purpose"] = "Answer questions for my family from our home archive." }
-
-      it "appends it to the system prompt" do
-        respond
-        system_prompt = llm.messages.select { it.role == :system }.map { it.content.to_s }.join
-        expect(system_prompt).to include("Answer questions for my family from our home archive.")
-      end
-    end
-
     context "when the agent's toolsets need a higher role than the person chatting has" do
       let(:conversation) { create(:conversation, user: create(:user, :curator), inference_model: chat_model) }
 

@@ -481,12 +481,13 @@ every listing result.
 
 ### The system prompt (split 2026-11-03)
 
-`Chat::Instructions` assembles four parts, in order: the conversation's
+`Chat::Instructions` assembles three parts, in order: the conversation's
 **agent prompt** (voice, identity, purpose), the **instructions of each toolset**
-it uses, the **current time** (server time zone, UTC unless configured), and the
-admin's `chat.instance_purpose`. Toolset instructions live in
-code and can't be edited, so a prompt an admin writes for an agent can't drop the
-rules its tools depend on. The purpose goes last so it can never override them.
+it uses, and the **current time** (server time zone, UTC unless configured).
+Toolset instructions live in code and can't be edited, so a prompt an admin
+writes for an agent can't drop the rules its tools depend on. An instance-wide
+purpose setting appended to every prompt was removed on 2026-12-11: each agent's
+prompt now carries its own purpose.
 Agents are DB rows. The built-in ones (Archivist and Admin Support) are
 rewritten from `Agent::BUILT_INS` on every seed. See issue #92. The exception
 is Archivist's access mode, which the seed sets only on creation and which

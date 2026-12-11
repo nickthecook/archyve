@@ -9,10 +9,9 @@ class Views::Settings::Agents::Index < Views::Base
 
   ACCESS = { "everyone" => nil, "granted" => "granted", "creator_only" => "private", "nobody" => "switched off" }.freeze
 
-  def initialize(agents:, toolsets:, purpose:, default_agent:)
+  def initialize(agents:, toolsets:, default_agent:)
     @agents = agents
     @toolsets = toolsets
-    @purpose = purpose
     @default_agent = default_agent
   end
 
@@ -30,7 +29,6 @@ class Views::Settings::Agents::Index < Views::Base
     default_agent
     agents
     toolsets
-    purpose
   end
 
   private
@@ -107,32 +105,6 @@ class Views::Settings::Agents::Index < Views::Base
             end
             span(class: "shrink-0 pt-0.5 text-xs text-muted") { FLOORS.fetch(toolset.role_floor) }
           end
-        end
-      end
-    end
-  end
-
-  def purpose
-    section(class: "mt-10") do
-      h2(class: "text-xs font-medium uppercase tracking-wider text-faint") { "Every agent" }
-      form(action: settings_purpose_path, method: "post", class: "mt-4 flex flex-col gap-4") do
-        input(type: "hidden", name: "authenticity_token", value: form_authenticity_token)
-        input(type: "hidden", name: "_method", value: "patch")
-
-        div do
-          label(class: "block text-sm font-medium text-fg", for: "purpose") { Setting.label("chat.instance_purpose") }
-          p(class: "mt-0.5 mb-2 text-xs text-faint") { Setting.description("chat.instance_purpose") }
-          textarea(
-            id: "purpose", name: "purpose", rows: "5",
-            placeholder: "e.g. You are Atlas, answering questions for Acme's support team. Be concise.",
-            data: { controller: "autogrow", action: "input->autogrow#resize" },
-            class: "w-full resize-none overflow-y-hidden rounded border border-line bg-void/60 px-3 py-2 " \
-              "text-sm text-fg placeholder:text-faint outline-none focus:border-accent transition-colors"
-          ) { @purpose }
-        end
-
-        div do
-          button(type: "submit", class: button_class(:solid)) { "Save" }
         end
       end
     end

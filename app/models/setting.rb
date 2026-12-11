@@ -55,16 +55,6 @@ class Setting < ApplicationRecord
       label: "Max listings per turn",
       description: "How many times the chat model may list what a collection holds to answer one question."
     ),
-    # Appended to the system prompt after Archyve's own instructions — see
-    # Chat::Instructions. Free text because "who is this for" doesn't fit a
-    # number or a boolean, and a blank default means a fresh install injects
-    # nothing rather than an empty sentence.
-    "chat.instance_purpose" => Definition.new(
-      default: "",
-      type: :string,
-      label: "Instance purpose",
-      description: "What this instance is for and who it's answering. Appended to the system prompt on every chat, after Archyve's own instructions."
-    ),
     # Which chat model a new conversation starts on. An id rather than a flag on
     # inference_models: exactly one model is the default, and a column true on
     # one row needed a partial unique index, a demote-the-incumbent callback and
@@ -214,7 +204,6 @@ class Setting < ApplicationRecord
     def chat_max_search_rounds = self["chat.max_search_rounds"]
     def chat_max_read_rounds = self["chat.max_read_rounds"]
     def chat_max_listing_rounds = self["chat.max_listing_rounds"]
-    def chat_instance_purpose = self["chat.instance_purpose"]
     def chat_default_model_id = self["chat.default_model_id"]
     def chat_default_agent = self["chat.default_agent"]
     def record_api_calls? = self["debug.record_api_calls"]

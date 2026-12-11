@@ -42,22 +42,6 @@ RSpec.describe Setting do
     end
   end
 
-  describe ".chat_instance_purpose" do
-    context "when nobody has set it" do
-      it "defaults to blank" do
-        expect(described_class.chat_instance_purpose).to eq("")
-      end
-    end
-
-    context "when an admin has set it" do
-      before { described_class["chat.instance_purpose"] = "Answer questions for my family." }
-
-      it "returns it" do
-        expect(described_class.chat_instance_purpose).to eq("Answer questions for my family.")
-      end
-    end
-  end
-
   describe "the round budgets" do
     {
       "chat.max_search_rounds" => ["ARCHYVE_CHAT_MAX_SEARCH_ROUNDS", 2],

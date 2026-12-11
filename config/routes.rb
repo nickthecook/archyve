@@ -105,8 +105,6 @@ Rails.application.routes.draw do
       resources :people, only: [:index, :create, :update, :destroy], controller: "agent_users"
     end
     resource :default_agent, only: [:update]
-    # The instance purpose, edited on the Agents page because it goes into every agent's prompt.
-    resource :purpose, only: [:update]
     resource :branding, only: [:show, :update]
     # Instance-wide on/off switches, flipped from the settings index itself —
     # too small each to be worth a page. Update-only: there is nothing to show

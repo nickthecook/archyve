@@ -19,26 +19,8 @@ RSpec.describe Chat::Instructions do
       expect(prompt).to include("\n\n#{archive_instructions}")
     end
 
-    it "follows the toolset's instructions with the current time" do
-      expect(prompt).to include("#{archive_instructions}\n\n#{current_time}")
-    end
-
-    context "when the instance has a purpose" do
-      before { Setting["chat.instance_purpose"] = "Answering questions about the family archive." }
-
-      it "ends with it" do
-        expect(prompt).to end_with(
-          "\n\nThis instance's purpose, set by its administrator: Answering questions about the family archive."
-        )
-      end
-    end
-
-    context "when the instance has no purpose" do
-      before { Setting["chat.instance_purpose"] = "" }
-
-      it "ends with the current time" do
-        expect(prompt).to end_with("\n\n#{current_time}")
-      end
+    it "ends with the current time" do
+      expect(prompt).to end_with("#{archive_instructions}\n\n#{current_time}")
     end
 
     context "when the agent has no prompt" do
@@ -51,8 +33,6 @@ RSpec.describe Chat::Instructions do
 
     context "when the agent has no toolsets" do
       let(:agent) { create(:agent, prompt: "You are the test agent.", toolset_keys: []) }
-
-      before { Setting["chat.instance_purpose"] = "" }
 
       it "is the agent's prompt and the current time" do
         expect(prompt).to eq("You are the test agent.\n\n#{current_time}")
