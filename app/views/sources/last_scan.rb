@@ -15,8 +15,8 @@ class Views::Sources::LastScan < Components::Base
   METER = {
     "processed" => "bg-ok",
     "empty" => "bg-warn",
-    "indexing" => "bg-accent/60",
-    "converting" => "bg-accent",
+    "indexing" => "bg-muted",
+    "converting" => "bg-muted/60",
     "pending" => "bg-line-2",
     "failed" => "bg-danger"
   }.freeze

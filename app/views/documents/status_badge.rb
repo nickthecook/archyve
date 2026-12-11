@@ -6,8 +6,8 @@
 class Views::Documents::StatusBadge < Components::Base
   COLORS = {
     "pending" => "bg-line/60 text-muted",
-    "converting" => "bg-accent/15 text-accent animate-pulse",
-    "indexing" => "bg-accent/15 text-accent animate-pulse",
+    "converting" => "bg-muted/15 text-muted animate-pulse",
+    "indexing" => "bg-muted/15 text-muted animate-pulse",
     "processed" => "bg-ok/15 text-ok-fg",
     "failed" => "bg-danger/15 text-danger-fg",
     "removed" => "bg-line/40 text-faint"

@@ -156,6 +156,11 @@ background at 15%, matching text). The segmented meters in
 solid fills of the same vocabulary. Add a status in all three places or not
 at all.
 
+Everything not yet done is grey, brightening as it gets further along, so
+colour on a meter only ever means a document finished. In-flight was brass
+once; brass and `warn` are near enough in hue that a scan still converting
+looked like one that finished with empty documents.
+
 ## Unfinished setup wears warn
 
 A choice the admin still has to make before something works — a SharePoint
