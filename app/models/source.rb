@@ -97,7 +97,7 @@ class Source < ApplicationRecord
 
   # Fallback when a source names no interval of its own. On the base class
   # because Source.due_for_sync inlines it into SQL for every type at once.
-  DEFAULT_SYNC_INTERVAL_MINUTES = 60
+  DEFAULT_SYNC_INTERVAL_MINUTES = 1440
 
   # Only manual upload is owned by a person — every other type is a shared
   # producer with no owner, so this is optional. Nullified rather than cascaded
