@@ -11,11 +11,15 @@ module Chat
     end
 
     def to_s
-      [@conversation.agent.prompt, *@conversation.toolsets.map(&:instructions), purpose_addendum]
+      [@conversation.agent.prompt, *@conversation.toolsets.map(&:instructions), current_time, purpose_addendum]
         .compact_blank.join("\n\n")
     end
 
     private
+
+    def current_time
+      "The time now is #{Time.current.strftime('%H:%M:%S %Z, %B %-d, %Y')}."
+    end
 
     # Last, so an admin's purpose can never override the rules above it.
     def purpose_addendum

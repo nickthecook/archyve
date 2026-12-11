@@ -7,6 +7,9 @@ RSpec.describe Chat::Instructions do
     let(:conversation) { create(:conversation, agent:) }
     let(:agent) { create(:agent, prompt: "You are the test agent.") }
     let(:archive_instructions) { Toolsets::Archive.new(conversation).instructions }
+    let(:current_time) { "The time now is 14:05:09 UTC, December 10, 2026." }
+
+    around { |example| travel_to(Time.utc(2026, 12, 10, 14, 5, 9)) { example.run } }
 
     it "opens with the agent's prompt" do
       expect(prompt).to start_with("You are the test agent.\n\n")
@@ -14,6 +17,10 @@ RSpec.describe Chat::Instructions do
 
     it "follows it with the archive toolset's instructions" do
       expect(prompt).to include("\n\n#{archive_instructions}")
+    end
+
+    it "follows the toolset's instructions with the current time" do
+      expect(prompt).to include("#{archive_instructions}\n\n#{current_time}")
     end
 
     context "when the instance has a purpose" do
@@ -29,8 +36,8 @@ RSpec.describe Chat::Instructions do
     context "when the instance has no purpose" do
       before { Setting["chat.instance_purpose"] = "" }
 
-      it "ends with the toolset's instructions" do
-        expect(prompt).to end_with(archive_instructions)
+      it "ends with the current time" do
+        expect(prompt).to end_with("\n\n#{current_time}")
       end
     end
 
@@ -47,8 +54,8 @@ RSpec.describe Chat::Instructions do
 
       before { Setting["chat.instance_purpose"] = "" }
 
-      it "is the agent's prompt alone" do
-        expect(prompt).to eq("You are the test agent.")
+      it "is the agent's prompt and the current time" do
+        expect(prompt).to eq("You are the test agent.\n\n#{current_time}")
       end
     end
   end
