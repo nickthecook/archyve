@@ -13,13 +13,24 @@ class Views::Documents::StatusBadge < Components::Base
     "removed" => "bg-line/40 text-faint"
   }.freeze
 
-  def initialize(status:)
+  SHORTFALL = "bg-warn/15 text-warn-fg"
+
+  def initialize(status:, shortfall: false)
     @status = status
+    @shortfall = shortfall
   end
 
   def view_template
-    span(class: "inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium #{COLORS.fetch(@status, COLORS['pending'])}") do
+    span(class: "inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium #{color}") do
       @status
     end
+  end
+
+  private
+
+  def color
+    return SHORTFALL if @shortfall && @status == "processed"
+
+    COLORS.fetch(@status, COLORS["pending"])
   end
 end

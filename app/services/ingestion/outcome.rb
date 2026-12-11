@@ -40,11 +40,11 @@ module Ingestion
     # as one of the others would send its reader somewhere pointless.
     FAILURE_KINDS = %w[missing_file unreachable conversion_rejected conversion_stalled not_configured dimension_mismatch internal].freeze
 
-    # Something usable came out, but not all of it; the document is `processed`
-    # and searchable, and says so with a caveat. This is the distinction the
-    # rename bought — these could not be recorded at all while the columns were
-    # called `failure_*`.
-    SHORTFALL_KINDS = %w[partial_extraction].freeze
+    # The document is `processed` and says so with a caveat: something usable
+    # came out but not all of it, or it converted cleanly and had no text to
+    # give. This is the distinction the rename bought — these could not be
+    # recorded at all while the columns were called `failure_*`.
+    SHORTFALL_KINDS = %w[partial_extraction nothing_extracted].freeze
 
     KINDS = (FAILURE_KINDS + SHORTFALL_KINDS).freeze
 
@@ -70,6 +70,10 @@ module Ingestion
         kind: "partial_extraction",
         detail: "docling reported #{result.errors.inspect}".truncate(DETAIL_LIMIT)
       )
+    end
+
+    def self.nothing_extracted
+      new(stage: "chunk", kind: "nothing_extracted", detail: "extraction produced no text to chunk")
     end
 
     # Ordered specific-to-general: every branch below `Faraday::Error` would

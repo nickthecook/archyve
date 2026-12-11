@@ -14,6 +14,7 @@ class Views::Sources::LastScan < Components::Base
 
   METER = {
     "processed" => "bg-ok",
+    "empty" => "bg-warn",
     "indexing" => "bg-accent/60",
     "converting" => "bg-accent",
     "pending" => "bg-line-2",
@@ -304,7 +305,7 @@ class Views::Sources::LastScan < Components::Base
   # under a second", and the two are about different things. The scan is
   # finished; the documents it found are not.
   def processing_row
-    counts = @sync.pipeline_statuses
+    counts = with_empty_split_out(@sync.pipeline_statuses)
     total = counts.values.sum
     return if total.zero?
 
@@ -330,11 +331,24 @@ class Views::Sources::LastScan < Components::Base
   # overstating itself: an earlier wording said "3 documents done" even when two
   # of the three had failed.
   def processing_label(counts, total)
-    processed = counts.fetch("processed", 0)
+    empty = counts.fetch("empty", 0)
     failed = counts.fetch("failed", 0)
-    label = "#{processed} of #{total} #{'document'.pluralize(total)} from this scan processed"
+    processed = counts.fetch("processed", 0) + empty
 
-    failed.positive? ? "#{label} · #{failed} failed" : label
+    [
+      "#{processed} of #{total} #{'document'.pluralize(total)} from this scan processed",
+      ("#{empty} empty" if empty.positive?),
+      ("#{failed} failed" if failed.positive?)
+    ].compact.join(" · ")
+  end
+
+  # Empty documents are processed, but a source where most of them are is one
+  # whose extraction is broken, so they get their own segment.
+  def with_empty_split_out(counts)
+    empty = @sync.empty_count
+    return counts if empty.zero?
+
+    counts.merge("processed" => counts.fetch("processed", 0) - empty, "empty" => empty)
   end
 
   def meter(counts, total)

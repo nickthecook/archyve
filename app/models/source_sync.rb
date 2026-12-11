@@ -142,6 +142,12 @@ class SourceSync < ApplicationRecord
     documents.failed
   end
 
+  # A subset of `pipeline_statuses["processed"]`, so it matches its treatment of
+  # changed documents.
+  def empty_count
+    documents.processed.where(outcome_kind: "nothing_extracted", wanted_version: nil).count
+  end
+
   private
 
   # What dispatch hasn't claimed yet. A document this run created and never

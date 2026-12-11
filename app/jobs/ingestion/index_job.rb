@@ -25,7 +25,7 @@ module Ingestion
       chunks = stage(:chunk) { chunk(result) }
       stage(:store) { store(document, chunks) }
 
-      finish(document, result)
+      finish(document, result, chunks)
     rescue StageError => e
       record_failure(document, Outcome.classify(e.original, stage: e.stage))
       raise e.original
@@ -46,8 +46,10 @@ module Ingestion
       raise StageError.new(name, e)
     end
 
-    def finish(document, result)
-      if result.partial?
+    def finish(document, result, chunks)
+      if chunks.empty?
+        document.record_shortfall!(Outcome.nothing_extracted)
+      elsif result.partial?
         document.record_shortfall!(Outcome.partial_extraction(result))
       else
         document.update!(status: :processed)
@@ -62,12 +64,11 @@ module Ingestion
       document.record_failure!(outcome) if document.persisted?
     end
 
-    # Both ways to arrive at no chunks — an empty file, and a partial conversion
-    # whose surviving pages held no text — end with an archive entry nothing can
-    # ever retrieve.
+    # A clean conversion with no text is an empty document, recorded in `finish`.
+    # A partial one with no text is Docling failing on everything it was given.
     def chunk(result)
       chunks = Chunker.new.chunk(result)
-      raise NothingReadable, "extraction produced no text to chunk" if chunks.empty?
+      raise NothingReadable, "extraction produced no text to chunk" if chunks.empty? && result.partial?
 
       chunks
     end

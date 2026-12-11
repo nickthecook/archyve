@@ -58,6 +58,31 @@ RSpec.describe SourceSync do
     end
   end
 
+  describe "#empty_count" do
+    let(:result) { sync.empty_count }
+
+    before do
+      create(:document, source:, source_sync: sync, status: "processed", outcome_kind: "nothing_extracted")
+      create(:document, source:, source_sync: sync, status: "processed", outcome_kind: "partial_extraction")
+      create(:document, source:, source_sync: sync, status: "processed")
+    end
+
+    context "with empty documents among the processed" do
+      it { expect(result).to eq(1) }
+    end
+
+    context "with an empty document that has since changed" do
+      before do
+        create(:document, source:, source_sync: sync, status: "processed", outcome_kind: "nothing_extracted",
+          wanted_version: "v2")
+      end
+
+      it "leaves it to the pending count" do
+        expect(result).to eq(1)
+      end
+    end
+  end
+
   describe "#processing_finished?" do
     let(:result) { sync.processing_finished? }
 

@@ -18,7 +18,7 @@ class Views::Documents::Detail < Components::Base
       ).merge(in_flight: @document.in_flight?.to_s)
     ) do
       div(class: "flex items-center gap-3 mb-6") do
-        render Views::Documents::StatusBadge.new(status: @document.status)
+        render Views::Documents::StatusBadge.new(status: @document.status, shortfall: @document.shortfall?)
         note
       end
 
@@ -61,7 +61,8 @@ class Views::Documents::Detail < Components::Base
     # The one that isn't bad news. Says what is missing *and* what still works,
     # because a reader searching this document needs to know their results are
     # real but incomplete — not that the document is broken.
-    "partial_extraction" => "Part of this document couldn't be read. What did come through is searchable; the rest is missing."
+    "partial_extraction" => "Part of this document couldn't be read. What did come through is searchable; the rest is missing.",
+    "nothing_extracted" => "No text was found in this document. It's in the archive, but there is nothing in it to search."
   }.freeze
 
   # Covers `internal` and, just as importantly, documents that failed before any

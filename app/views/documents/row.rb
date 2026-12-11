@@ -17,7 +17,7 @@ class Views::Documents::Row < Components::Base
         provenance
       end
       div(class: "flex shrink-0 items-center gap-3") do
-        render Views::Documents::StatusBadge.new(status: @document.status)
+        render Views::Documents::StatusBadge.new(status: @document.status, shortfall: @document.shortfall?)
         remove_button if @removable_from
         delete_button if @purgeable
       end

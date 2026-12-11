@@ -391,7 +391,7 @@ class Views::Collections::Show < Views::Base
     ) do
       input(type: "checkbox", name: "document_ids[]", value: document.id, class: "size-4 shrink-0 accent-accent")
       span(class: "min-w-0 flex-1 truncate text-sm text-fg") { document.title }
-      render Views::Documents::StatusBadge.new(status: document.status)
+      render Views::Documents::StatusBadge.new(status: document.status, shortfall: document.shortfall?)
     end
   end
 

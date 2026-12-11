@@ -162,6 +162,7 @@ class Views::Styleguide::Index < Views::Base
       Views::Documents::StatusBadge::COLORS.each_key do |status|
         render Views::Documents::StatusBadge.new(status:)
       end
+      render Views::Documents::StatusBadge.new(status: "processed", shortfall: true)
     end
   end
 

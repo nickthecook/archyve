@@ -52,7 +52,7 @@ class Views::Documents::Index < Views::Base
     li do
       a(href: document_path(document), class: "flex items-center justify-between gap-3 px-5 py-4 hover:bg-ink/60 transition-colors") do
         span(class: "truncate text-sm font-medium text-fg") { document.title }
-        render Views::Documents::StatusBadge.new(status: document.status)
+        render Views::Documents::StatusBadge.new(status: document.status, shortfall: document.shortfall?)
       end
     end
   end

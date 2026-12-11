@@ -66,6 +66,34 @@ RSpec.describe Views::Sources::LastScan do
     end
   end
 
+  describe "the processing summary" do
+    let(:sync) do
+      source.syncs.create!(started_at: 1.minute.ago, finished_at: Time.current, status: "completed")
+    end
+
+    before { create(:document, source:, source_sync: sync, status: "processed") }
+
+    context "with no empty documents" do
+      it { expect(result).to include("1 of 1 document from this scan processed<") }
+      it { expect(result).not_to include("bg-warn") }
+    end
+
+    context "with empty documents" do
+      before do
+        create(:document, source:, source_sync: sync, status: "processed", outcome_kind: "nothing_extracted")
+        create(:document, source:, source_sync: sync, status: "failed")
+      end
+
+      it "counts them as processed and calls them out" do
+        expect(result).to include("2 of 3 documents from this scan processed · 1 empty · 1 failed")
+      end
+
+      it "gives them their own segment of the meter" do
+        expect(result).to include('title="1 empty"')
+      end
+    end
+  end
+
   # Whether the region keeps polling. A finished scan is the end of the story
   # unless another has just been asked for, in which case the run it is waiting
   # for doesn't exist yet and no broadcast will reach this page announcing it.

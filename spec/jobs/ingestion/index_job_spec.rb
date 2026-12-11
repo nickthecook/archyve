@@ -57,6 +57,25 @@ RSpec.describe Ingestion::IndexJob do
       end
     end
 
+    context "with a clean conversion of an empty document" do
+      let(:items) { [] }
+
+      it "is processed, with the shortfall recorded" do
+        result
+        expect(document.reload).to have_attributes(
+          status: "processed", outcome_stage: "chunk", outcome_kind: "nothing_extracted"
+        )
+      end
+
+      context "that had chunks from an earlier version" do
+        before { create(:chunk, document:, position: 0, content: "stale") }
+
+        it "drops them" do
+          expect { result }.to change { document.chunks.count }.from(1).to(0)
+        end
+      end
+    end
+
     context "with a partial conversion" do
       let(:partial) { true }
 

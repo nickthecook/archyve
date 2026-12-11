@@ -107,7 +107,7 @@ class Views::Unsorted::Index < Views::Base
     ) do
       input(type: "checkbox", name: "document_ids[]", value: document.id, class: "size-4 shrink-0 accent-accent")
       a(href: document_path(document), class: "min-w-0 flex-1 truncate text-sm font-medium text-fg hover:text-accent transition-colors") { document.title }
-      render Views::Documents::StatusBadge.new(status: document.status)
+      render Views::Documents::StatusBadge.new(status: document.status, shortfall: document.shortfall?)
       fed_marker(document) unless document.purgeable?
     end
   end
