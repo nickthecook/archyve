@@ -54,3 +54,4 @@ config/production
 !/app/assets/builds/.keep
 scratch.md
 container/config/dev
+erd.mmd

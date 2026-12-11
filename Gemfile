@@ -95,6 +95,8 @@ group :development, :test do
 end
 
 group :development do
+  gem "rails-erd"
+
   # Use console on exceptions pages [https://github.com/rails/web-console]
   gem "web-console"
 end
