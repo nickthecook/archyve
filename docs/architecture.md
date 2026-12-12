@@ -1343,7 +1343,9 @@ rung on the same ladder:
 - **Conversations: the author writes, admins read** (settled 2026-10-25, #87).
   Only the author reaches a chat at `/chat` and may rate its answers. Admins
   read every chat, read-only, under Settings › Review, which never shows who
-  asked. People should assume stored chats can be read; an admin who wants to
+  asked. It does name the agent that answered (#81), even though a creator-only
+  or single-grantee agent gives away who that was: separating test agents from
+  production ones was worth it. People should assume stored chats can be read; an admin who wants to
   say so puts it in the disclaimer. An admin may also lock a chat from there
   (#48), so a model that has said something it shouldn't can't be led further
   by its own transcript; the author can still read and delete it.

@@ -13,7 +13,7 @@ module Settings
     end
 
     def show
-      render Views::Settings::Agents::Show.new(agent: @agent)
+      render Views::Settings::Agents::Show.new(agent: @agent, reviews: Agents::ReviewTally.for(@agent))
     end
 
     def new

@@ -36,6 +36,10 @@ RSpec.describe "Settings::Reviews", :unauthenticated, type: :request do
         expect(response.body).not_to include("asker@example.com")
       end
 
+      it "names the agent that answered" do
+        expect(response.body).to include("· Archivist")
+      end
+
       it "links to the answer's prose in its chat, past any thinking or searching" do
         expect(response.body).to include(
           settings_review_chat_path(conversation, anchor: "prose_#{ActionView::RecordIdentifier.dom_id(rated.segments.last)}")
@@ -54,6 +58,41 @@ RSpec.describe "Settings::Reviews", :unauthenticated, type: :request do
 
       it "exports what it shows" do
         expect(response.body).to include(%(href="/settings/review.csv?feedback="))
+      end
+    end
+
+    context "when asking for one agent's answers" do
+      let(:params) { { agent: tester.slug } }
+      let(:tester) { create(:agent, name: "Pat's test agent", access_mode: "creator_only", creator: asker) }
+
+      before do
+        testing = create(:conversation, user: asker, agent: tester)
+        create(:segment, message: create(:message, conversation: testing, position: 1), content: "Does the copy rotate keys?")
+        create(:message, conversation: testing, role: "assistant", position: 2, completed_at: 1.minute.ago)
+          .tap { create(:feedback, message: it, rating: "up") }
+        request
+      end
+
+      it "shows them" do
+        expect(response.body).to include("Does the copy rotate keys?")
+      end
+
+      it "leaves out other agents' answers" do
+        expect(response.body).not_to include("How often do keys rotate?")
+      end
+
+      it "still applies the feedback default" do
+        get settings_review_path, params: { agent: Agent.archivist.slug }
+        expect(response.body).not_to include("Who owns the bastion?")
+      end
+    end
+
+    context "when asking for an agent that doesn't exist" do
+      let(:params) { { agent: "gone" } }
+
+      it "ignores it" do
+        request
+        expect(response.body).to include("How often do keys rotate?")
       end
     end
 
@@ -174,7 +213,7 @@ RSpec.describe "Settings::Reviews", :unauthenticated, type: :request do
 
       it "exports the answers with feedback, as the page shows them" do
         expect(csv.map(&:to_h)).to contain_exactly(
-          a_hash_including("Question" => "How often do keys rotate?", "Answer" => "Every 90 days.",
+          a_hash_including("Agent" => "Archivist", "Question" => "How often do keys rotate?", "Answer" => "Every 90 days.",
             "Rating" => "bad", "Comment" => "It's 30 days now.")
         )
       end

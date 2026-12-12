@@ -21,6 +21,8 @@ module Reviews
             ["commented", "With a comment"], ["none", "Without feedback"]]
         },
         narrow: ->(rows, value) { FEEDBACK.fetch(value).call(rows) }),
+      Filter.new(param: "agent", label: "Agent", blank: "All agents", options: -> { Agent.order(:name).pluck(:slug, :name) },
+        narrow: ->(rows, value) { rows.where(conversation_id: Conversation.where(agent: Agent.where(slug: value)).select(:id)) }),
       Filter.new(param: "outcome", label: "Outcome", options: -> { [["answered", "Answered"], ["failed", "Failed"]] },
         narrow: ->(rows, value) { value == "failed" ? rows.where.not(error: nil) : rows.where(error: nil) }),
       Filter.new(param: "chat", label: "Chat", blank: "Locked or unlocked", options: -> { [["locked", "Locked"], ["unlocked", "Unlocked"]] },
@@ -46,7 +48,7 @@ module Reviews
 
     def base
       Message.assistant.where.not(completed_at: nil)
-        .includes(:feedback, :inference_model, :segments, :conversation)
+        .includes(:feedback, :inference_model, :segments, conversation: :agent)
     end
   end
 end

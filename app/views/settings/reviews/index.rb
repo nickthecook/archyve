@@ -48,7 +48,7 @@ class Views::Settings::Reviews::Index < Views::Base
       answered(answer)
       feedback(answer.feedback)
       p(class: "font-mono text-[0.7rem] text-faint tabular-nums") do
-        plain [ago(answer.created_at), answer.inference_model&.label].compact.join(" · ")
+        plain [ago(answer.created_at), answer.conversation.agent.name, answer.inference_model&.label].compact.join(" · ")
       end
     end
   end

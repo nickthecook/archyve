@@ -1,8 +1,9 @@
 # frozen_string_literal: true
 
 class Views::Settings::Agents::Show < Views::Base
-  def initialize(agent:)
+  def initialize(agent:, reviews:)
     @agent = agent
+    @reviews = reviews
   end
 
   def view_template
@@ -27,6 +28,7 @@ class Views::Settings::Agents::Show < Views::Base
     model
     toolsets
     access
+    reviews
   end
 
   private
@@ -130,6 +132,27 @@ class Views::Settings::Agents::Show < Views::Base
         @agent.collections.order(:name).map(&:name).to_sentence.presence || "No collections"
       end
     end
+  end
+
+  def reviews
+    section_titled("Reviews") do
+      next p(class: "text-sm text-faint") { "No feedback yet." } if @reviews.total.zero?
+
+      p(class: "text-sm text-muted") do
+        review_link("#{@reviews.total} #{'review'.pluralize(@reviews.total)}")
+        next if @reviews.rated.zero?
+
+        plain " · "
+        review_link("#{@reviews.good} good", feedback: "up")
+        plain ", "
+        review_link("#{@reviews.bad} bad", feedback: "down")
+        plain " (#{(@reviews.share_good * 100).round}% good)"
+      end
+    end
+  end
+
+  def review_link(text, **filters)
+    a(href: settings_review_path(agent: @agent.slug, **filters), class: "text-accent hover:text-accent-dim transition-colors") { text }
   end
 
   def section_titled(title, &)

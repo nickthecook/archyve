@@ -109,6 +109,61 @@ RSpec.describe "Settings::Agents", :unauthenticated, type: :request do
       end
     end
 
+    context "when nobody has given its answers feedback" do
+      let(:agent) { create(:agent) }
+
+      it "says so" do
+        request
+        expect(response.body).to include("No feedback yet.")
+      end
+    end
+
+    context "when its answers have feedback" do
+      let(:agent) { create(:agent) }
+
+      before do
+        conversation = create(:conversation, agent:)
+        [["up", nil], ["up", nil], ["up", nil], ["down", nil], [nil, "Too terse."]].each.with_index(1) do |(rating, comment), position|
+          create(:feedback, message: create(:message, conversation:, role: "assistant", position:), rating:, comment:)
+        end
+        create(:feedback, message: create(:message, role: "assistant"), rating: "down")
+        request
+      end
+
+      it "counts only its own, comments included" do
+        expect(response.body).to include("5 reviews")
+      end
+
+      it "rates it on the rated ones alone" do
+        expect(response.body).to include("3 good", "1 bad", "(75% good)")
+      end
+
+      it "links to its reviews" do
+        expect(response.body).to include(%(href="#{settings_review_path(agent: agent.slug)}"))
+      end
+
+      it "links to its bad reviews" do
+        expect(response.body).to include(%(href="#{settings_review_path(agent: agent.slug, feedback: 'down')}"))
+      end
+    end
+
+    context "when its only feedback is comments" do
+      let(:agent) { create(:agent) }
+
+      before do
+        create(:feedback, message: create(:message, conversation: create(:conversation, agent:), role: "assistant"), comment: "Hm.")
+        request
+      end
+
+      it "counts them" do
+        expect(response.body).to include("1 review")
+      end
+
+      it "gives no rating" do
+        expect(response.body).not_to include("% good")
+      end
+    end
+
     context "when the agent doesn't exist" do
       let(:agent) { "nobody" }
 
