@@ -31,10 +31,6 @@ class Agent < ApplicationRecord
   has_many :agent_collections, dependent: :destroy
   has_many :collections, through: :agent_collections
 
-  has_one_attached :avatar do |attachable|
-    attachable.variant :square, resize_to_fill: [128, 128], format: :png
-  end
-
   # Slugs are route segments under /settings/agents.
   RESERVED_SLUGS = %w[new].freeze
 
@@ -42,7 +38,6 @@ class Agent < ApplicationRecord
 
   validates :slug, presence: true, uniqueness: true, exclusion: { in: RESERVED_SLUGS }
   validates :name, presence: true
-  validates :avatar, content_type: Setting::IMAGE_TYPES, size: { less_than: 2.megabytes }
   validates :creator, presence: true, if: -> { creator_only? && new_record? }
   validates :access_mode, exclusion: { in: ["creator_only"], message: "can't be creator-only on a built-in agent" }, if: :built_in?
   validate :toolsets_exist
@@ -72,9 +67,6 @@ class Agent < ApplicationRecord
   end
 
   def to_param = slug
-
-  # An upload that failed validation has no URL yet.
-  def saved_avatar = (avatar if avatar.attached? && avatar.persisted?)
 
   def toolsets = toolset_keys.map { Toolsets.fetch(it) }
 

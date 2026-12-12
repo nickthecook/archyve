@@ -3,7 +3,7 @@ import { Controller } from "@hotwired/stimulus"
 // Shows a picked image before it's saved. The file only uploads with the form,
 // so the rest of the site keeps the old one until Save.
 export default class extends Controller {
-  static targets = ["input", "frame", "image", "remove", "fallback"]
+  static targets = ["input", "frame", "image", "remove"]
 
   connect() {
     this.saved = this.imageTarget.getAttribute("src")
@@ -31,7 +31,6 @@ export default class extends Controller {
   display(src) {
     if (src) this.imageTarget.src = src
     this.frameTarget.hidden = !src
-    if (this.hasFallbackTarget) this.fallbackTarget.hidden = !!src
   }
 
   revoke() {

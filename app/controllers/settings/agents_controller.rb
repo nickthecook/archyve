@@ -4,6 +4,7 @@ module Settings
 
     before_action :set_agent, except: [:index, :new, :create]
     before_action :refuse_built_in, only: [:destroy]
+    before_action :refuse_locked, only: [:edit, :update]
 
     def index
       render Views::Settings::Agents::Index.new(
@@ -29,7 +30,7 @@ module Settings
     end
 
     def update
-      @agent.built_in? ? save_built_in : save(:updated)
+      @agent.built_in? ? save_access : save(:updated)
     end
 
     def duplicate
@@ -57,10 +58,12 @@ module Settings
       redirect_to settings_agent_path(@agent), alert: "#{@agent.name} is built in, so it can't be removed." if @agent.built_in?
     end
 
-    def save_built_in
-      attributes = avatar_change
-      attributes[:access_mode] = params.dig(:agent, :access_mode) unless @agent.access_locked?
-      return redirect_to(settings_agent_path(@agent), notice: "Updated #{@agent.name}.") if @agent.update(attributes)
+    def refuse_locked
+      redirect_to settings_agent_path(@agent), alert: "#{@agent.name} is built in, so it can't be changed." if @agent.access_locked?
+    end
+
+    def save_access
+      return redirect_to(settings_agent_path(@agent), notice: "Updated #{@agent.name}.") if @agent.update(access_mode: params.dig(:agent, :access_mode))
 
       render_form @agent, status: :unprocessable_content
     end
@@ -94,16 +97,7 @@ module Settings
       ])
       permitted[:toolset_keys] = Array(permitted[:toolset_keys]).compact_blank
       permitted[:collection_ids] = permitted[:collection_mode] == "fixed" ? Array(permitted[:collection_ids]).compact_blank : []
-      permitted.to_h.symbolize_keys.merge(avatar_change)
-    end
-
-    # A new upload wins over the remove box.
-    def avatar_change
-      upload = params.dig(:agent, :avatar)
-      return { avatar: upload } if upload.present?
-      return { avatar: nil } if params.dig(:agent, :remove_avatar) == "1"
-
-      {}
+      permitted.to_h.symbolize_keys
     end
 
     def render_form(agent, collection_ids: agent.collection_ids, status: :ok)
