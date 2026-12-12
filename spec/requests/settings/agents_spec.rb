@@ -18,6 +18,20 @@ RSpec.describe "Settings::Agents", :unauthenticated, type: :request do
       expect(response.body).to include("Archive").and include("Everyone")
     end
 
+    it "shows each agent's initials" do
+      request
+      expect(response.body).to match(/bg-avatar-\d[^>]*>A</)
+    end
+
+    context "when an agent has a picture" do
+      before { Agent.archivist.avatar.attach(fixture_file_upload("logo.png", "image/png")) }
+
+      it "shows it" do
+        request
+        expect(response.body).to include("/rails/active_storage/representations/")
+      end
+    end
+
     context "when an agent can't be the default" do
       before { create(:agent, name: "Kevin", access_mode: "granted") }
 
@@ -83,9 +97,9 @@ RSpec.describe "Settings::Agents", :unauthenticated, type: :request do
         expect(response.body).to include("can&#39;t be changed")
       end
 
-      it "offers no edit" do
+      it "offers an edit, for its picture" do
         request
-        expect(response.body).not_to include(edit_settings_agent_path(agent))
+        expect(response.body).to include(edit_settings_agent_path(agent))
       end
     end
 
@@ -225,6 +239,24 @@ RSpec.describe "Settings::Agents", :unauthenticated, type: :request do
       expect(response).to redirect_to(settings_agent_path(agent))
     end
 
+    context "with a picture" do
+      let(:attributes) { super().merge(avatar: fixture_file_upload("logo.png", "image/png")) }
+
+      it "keeps it" do
+        request
+        expect(agent.avatar).to be_attached
+      end
+    end
+
+    context "with a picture that isn't an image" do
+      let(:attributes) { super().merge(avatar: fixture_file_upload("sample.md", "text/markdown")) }
+
+      it "shows the form again" do
+        request
+        expect(response).to have_http_status(:unprocessable_content)
+      end
+    end
+
     context "when it draws on what each person can read" do
       let(:attributes) { super().merge(collection_mode: "user") }
 
@@ -292,6 +324,26 @@ RSpec.describe "Settings::Agents", :unauthenticated, type: :request do
       end
     end
 
+    context "when it has a picture" do
+      before { agent.avatar.attach(fixture_file_upload("logo.png", "image/png")) }
+
+      context "and it is removed" do
+        let(:attributes) { super().merge(remove_avatar: "1") }
+
+        it "removes it" do
+          request
+          expect(agent.reload.avatar).not_to be_attached
+        end
+      end
+
+      context "and nothing is chosen" do
+        it "keeps it" do
+          request
+          expect(agent.reload.avatar).to be_attached
+        end
+      end
+    end
+
     context "when the agent is Archivist" do
       let(:agent) { Agent.archivist }
       let(:attributes) { super().merge(access_mode: "nobody") }
@@ -299,6 +351,15 @@ RSpec.describe "Settings::Agents", :unauthenticated, type: :request do
       it "changes who can chat with it" do
         request
         expect(agent.reload).to be_nobody
+      end
+
+      context "with a picture" do
+        let(:attributes) { super().merge(avatar: fixture_file_upload("logo.png", "image/png")) }
+
+        it "keeps it" do
+          request
+          expect(agent.reload.avatar).to be_attached
+        end
       end
 
       it "changes nothing else" do
@@ -318,11 +379,16 @@ RSpec.describe "Settings::Agents", :unauthenticated, type: :request do
 
     context "when the agent is Admin Support" do
       let(:agent) { Agent.admin_support }
-      let(:attributes) { super().merge(access_mode: "nobody") }
+      let(:attributes) { super().merge(access_mode: "nobody", avatar: fixture_file_upload("logo.png", "image/png")) }
 
-      it "refuses" do
+      it "keeps who can chat with it" do
         request
         expect(agent.reload).to be_everyone
+      end
+
+      it "takes the picture" do
+        request
+        expect(agent.reload.avatar).to be_attached
       end
     end
   end
@@ -347,9 +413,14 @@ RSpec.describe "Settings::Agents", :unauthenticated, type: :request do
     context "with Admin Support" do
       let(:agent) { Agent.admin_support }
 
-      it "refuses" do
+      it "offers its picture" do
         request
-        expect(response).to redirect_to(settings_agent_path(agent))
+        expect(response.body).to include('name="agent[avatar]"')
+      end
+
+      it "offers nothing else" do
+        request
+        expect(response.body).not_to include('name="agent[access_mode]"')
       end
     end
   end

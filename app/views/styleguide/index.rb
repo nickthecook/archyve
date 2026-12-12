@@ -57,6 +57,7 @@ class Views::Styleguide::Index < Views::Base
     section("Scope", "component") { scopes }
     section("Cards", "pattern") { cards }
     section("Menu rows", "component") { menu_rows }
+    section("Agent avatars", "component") { agent_avatars }
     section("Paging", "component") { paging }
     section("Admin pages", "component") { admin_pages }
     section("Derived & empty", "pattern") { derived }
@@ -194,6 +195,17 @@ class Views::Styleguide::Index < Views::Base
         description: "Icon, description and a count — the full row.", meta: "4 models"
       ) { sample_icon }
       render Views::MenuCard.new(href: styleguide_path, title: "Title only") { sample_icon }
+    end
+  end
+
+  # One agent per tint, so a new tint is checked against both grounds here first.
+  def agent_avatars
+    div(class: "flex flex-wrap items-center gap-3") do
+      Views::AgentAvatar::TINTS.zip(["Archivist", "Policy Bot", "Admin Support", "Field Notes", "Legal", "HR Helper"]) do |tint, name|
+        slug = (1..).lazy.map { "sample-#{it}" }.find { Views::AgentAvatar.tint_for(it) == tint }
+        render Views::AgentAvatar.new(agent: Agent.new(name:, slug:))
+      end
+      render Views::AgentAvatar.new(agent: Agent.new(name: "Archivist", slug: "sample-1"), size: :lg)
     end
   end
 

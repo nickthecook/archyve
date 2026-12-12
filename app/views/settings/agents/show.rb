@@ -10,15 +10,18 @@ class Views::Settings::Agents::Show < Views::Base
     breadcrumb(["Settings", settings_path], ["Agents", settings_agents_path], @agent.name)
 
     header(class: "mb-8 flex flex-wrap items-start justify-between gap-x-4 gap-y-3") do
-      div(class: "min-w-0") do
-        div(class: "flex items-center gap-2") do
-          h1(class: "text-2xl font-semibold tracking-tight") { @agent.name }
-          span(class: "rounded-full border border-line px-2 py-0.5 text-[0.7rem] text-muted") { "built in" } if @agent.built_in?
+      div(class: "flex min-w-0 items-center gap-4") do
+        render Views::AgentAvatar.new(agent: @agent, size: :lg)
+        div(class: "min-w-0") do
+          div(class: "flex items-center gap-2") do
+            h1(class: "text-2xl font-semibold tracking-tight") { @agent.name }
+            span(class: "rounded-full border border-line px-2 py-0.5 text-[0.7rem] text-muted") { "built in" } if @agent.built_in?
+          end
+          p(class: "mt-1 text-sm text-muted") { subtitle }
         end
-        p(class: "mt-1 text-sm text-muted") { subtitle }
       end
       div(class: "flex shrink-0 items-center gap-2") do
-        a(href: edit_settings_agent_path(@agent), class: button_class(:quiet)) { "Edit" } unless @agent.access_locked?
+        a(href: edit_settings_agent_path(@agent), class: button_class(:quiet)) { "Edit" }
         duplicate_button
         remove_button unless @agent.built_in?
       end

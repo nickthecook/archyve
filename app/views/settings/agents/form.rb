@@ -21,12 +21,12 @@ class Views::Settings::Agents::Form < Views::Base
       p(class: "mt-1 text-sm text-muted") { subtitle }
     end
 
-    form(action:, method: "post", class: "flex flex-col gap-7") do
+    form(action:, method: "post", enctype: "multipart/form-data", class: "flex flex-col gap-7") do
       input(type: "hidden", name: "authenticity_token", value: form_authenticity_token)
       input(type: "hidden", name: "_method", value: "patch") if @agent.persisted?
       errors if @agent.errors.any?
 
-      @agent.built_in? ? access_field : fields
+      @agent.built_in? ? built_in_fields : fields
       actions
     end
   end
@@ -43,11 +43,17 @@ class Views::Settings::Agents::Form < Views::Base
 
   def fields
     name_field
+    avatar_field
     prompt_field
     model_field
     toolsets_field
     access_field
     collections_field
+  end
+
+  def built_in_fields
+    avatar_field
+    access_field unless @agent.access_locked?
   end
 
   def title = @agent.persisted? ? "Edit #{@agent.name_was}" : "New agent"
@@ -63,6 +69,39 @@ class Views::Settings::Agents::Form < Views::Base
   def name_field
     field("Name") do
       input(type: "text", name: "agent[name]", value: @agent.name, required: true, autofocus: @agent.new_record?, class: INPUT)
+    end
+  end
+
+  def avatar_field
+    avatar = @agent.saved_avatar
+    field("Picture", "#{Views::Settings::Brandings::Show::IMAGE_LIMITS} Without one, it shows its initials.") do
+      div(class: "flex items-center gap-4", data: { controller: "image-preview" }) do
+        div(hidden: avatar.present?, data: { image_preview_target: "fallback" }) do
+          render Views::AgentAvatar.new(agent: @agent, size: :lg, generated: true)
+        end
+        div(hidden: avatar.nil?, data: { image_preview_target: "frame" }) do
+          img(
+            src: (rails_representation_path(avatar.variant(:square), only_path: true) if avatar), alt: "",
+            class: "#{Views::AgentAvatar::SHAPE} #{Views::AgentAvatar::SIZES.fetch(:lg)} object-cover",
+            data: { image_preview_target: "image" }
+          )
+        end
+        div(class: "flex min-w-0 flex-col gap-2") do
+          input(
+            type: "file", name: "agent[avatar]", accept: Setting::IMAGE_TYPES.join(","),
+            class: Views::Documents::UploadFields::FILE_INPUT,
+            data: { image_preview_target: "input", action: "image-preview#show" }
+          )
+          remove_avatar if avatar
+        end
+      end
+    end
+  end
+
+  def remove_avatar
+    label(class: "flex cursor-pointer items-center gap-2 text-sm text-muted") do
+      input(type: "checkbox", name: "agent[remove_avatar]", value: "1", class: "accent-accent", data: { image_preview_target: "remove" })
+      span { "Remove picture" }
     end
   end
 

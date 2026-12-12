@@ -29,6 +29,16 @@
   --color-ok:        #34d399;
   --color-ok-fg:     #6ee7b7;
 
+  /* Agent avatar grounds, under text-fg: faded book cloth, close to ink. Clear
+     of the status hues, so an avatar never reads as a warning. See
+     Views::AgentAvatar. */
+  --color-avatar-1: #2a3a4f;
+  --color-avatar-2: #2b4243;
+  --color-avatar-3: #37344d;
+  --color-avatar-4: #45323f;
+  --color-avatar-5: #363f2f;
+  --color-avatar-6: #43372e;
+
   /* Active UI face — swap "IBM Plex Sans" ⇄ "Inter" (both self-hosted in fonts.css). */
   --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-mono: ui-monospace, "SF Mono", "Cascadia Code", "JetBrains Mono", Menlo, monospace;
@@ -71,6 +81,13 @@
       --color-warn-fg:   #a14a06;
       --color-ok:        #059669;
       --color-ok-fg:     #047857;
+
+      --color-avatar-1: #cfd6df;
+      --color-avatar-2: #cddbd8;
+      --color-avatar-3: #d6d3e0;
+      --color-avatar-4: #e0d0d6;
+      --color-avatar-5: #d5dccb;
+      --color-avatar-6: #e2d6c8;
 
       --corridor-ring: #c9c0ad;
       --corridor-lit:  #a8720f;

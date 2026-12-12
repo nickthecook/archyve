@@ -81,8 +81,9 @@ class Views::Settings::Agents::Index < Views::Base
           href: settings_agent_path(agent),
           title: agent.name,
           description: agent.toolsets.map(&:label).to_sentence.presence || "No toolsets",
-          meta: meta(agent)
-        ) { render Views::Settings::Agents::Icon.new }
+          meta: meta(agent),
+          tile: false
+        ) { render Views::AgentAvatar.new(agent:) }
       end
     end
   end
