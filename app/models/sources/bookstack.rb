@@ -1,17 +1,21 @@
 module Sources
-  # Pages from a BookStack wiki, reached through an Endpoints::Bookstack.
+  # Pages from a BookStack wiki, and the files attached to them, reached through
+  # an Endpoints::Bookstack.
   #
-  # A **page** is a Document and nothing else is. Shelves, books and chapters
-  # contribute their names as the document's path and their descriptions as
-  # metadata, but never become documents themselves — see docs/todo.md, "The
-  # BookStack source", for why their descriptions are poison in a similarity
-  # contest.
+  # Shelves, books and chapters contribute their names as the document's path
+  # and their descriptions as metadata, but never become documents themselves —
+  # see docs/todo.md, "The BookStack source", for why their descriptions are
+  # poison in a similarity contest.
   #
   # Identity is the page id, so a page that moves between books is the same
   # document rather than a delete plus a create — the thing Folder can't do.
+  # Attachments are keyed `attachment:<id>`; pages stay bare so documents
+  # ingested before attachments were keep their keys.
   class Bookstack < Source
     # BookStack's own ceiling for `count` on a list endpoint.
     PAGE_SIZE = 500
+
+    ATTACHMENT_ID = /\Aattachment:(\d+)\z/
 
     # The export endpoint returns the author's markdown, so there is exactly one
     # conversion between what they wrote and what gets chunked.
@@ -47,10 +51,6 @@ module Sources
     def self.form_component = Views::Sources::Forms::Bookstack
 
     def location = endpoint&.host
-
-    # The markdown export carries image *links*, not images, so there is nothing
-    # in the document to read text from.
-    def self.supports_ocr? = false
 
     # The first source type that can hand a reader the live document instead of
     # a copy of it.
@@ -96,7 +96,8 @@ module Sources
       super(Array(value).reject(&:blank?).map { |entry| normalize_selector(entry) })
     end
 
-    # Yields an Item per page in the selected containers.
+    # Yields an Item per page in the selected containers, then one per
+    # extractable file attached to those pages.
     #
     # The containers come back wholesale — the wiki has orders of magnitude
     # fewer books, chapters and shelves than pages — and the page list is
@@ -105,33 +106,36 @@ module Sources
     def each_item(_run = nil)
       return enum_for(:each_item) unless block_given?
 
-      books = by_id(index("/api/books"))
-      chapters = by_id(index("/api/chapters"))
-      book_ids, chapter_ids = resolve(books, chapters)
+      selected_pages = {}
+      each_page_item do |page_id, item|
+        selected_pages[page_id] = item
+        yield item
+      end
 
-      index("/api/pages").each do |page|
-        # Somebody's unfinished sentence, and boilerplate with no subject.
-        # Passed over silently, the way Folder passes over a .DS_Store.
-        next if page["draft"] || page["template"]
+      index("/api/attachments").each do |attachment|
+        page = selected_pages[attachment["uploaded_to"]]
+        next unless page && extractable?(attachment)
 
-        book = books[page["book_id"]]
-        chapter = chapters[page["chapter_id"]]
-        next unless book && (book_ids.include?(book["id"]) || chapter_ids.include?(chapter&.fetch("id", nil)))
-
-        yield item_for(page, book, chapter)
+        yield attachment_item_for(attachment, page)
       end
     end
 
     def read(external_id)
-      client.get("/api/pages/#{external_id}/export/markdown").body
+      if (id = external_id[ATTACHMENT_ID, 1])
+        read_attachment(id)
+      else
+        client.get("/api/pages/#{external_id}/export/markdown").body
+      end
     end
 
     def document_url(document) = document.url
 
-    # external_id is a page id, which carries no extension, and Docling picks
-    # its reader off one.
+    # Neither id carries an extension, and Docling picks its reader off one.
     def filename_for(document)
-      "#{document.title.to_s.parameterize.presence || document.external_id}.md"
+      extension = document.source_metadata["extension"] || "md"
+      stem = File.basename(document.title.to_s, ".#{extension}").parameterize.presence
+
+      "#{stem || document.external_id.parameterize}.#{extension}"
     end
 
     private
@@ -145,6 +149,53 @@ module Sources
 
     def client
       @client ||= endpoint.client
+    end
+
+    def each_page_item
+      books = by_id(index("/api/books"))
+      chapters = by_id(index("/api/chapters"))
+      book_ids, chapter_ids = resolve(books, chapters)
+
+      index("/api/pages").each do |page|
+        # Somebody's unfinished sentence, and boilerplate with no subject.
+        # Passed over silently, the way Folder passes over a .DS_Store.
+        next if page["draft"] || page["template"]
+
+        book = books[page["book_id"]]
+        chapter = chapters[page["chapter_id"]]
+        next unless book && (book_ids.include?(book["id"]) || chapter_ids.include?(chapter&.fetch("id", nil)))
+
+        yield page["id"], item_for(page, book, chapter)
+      end
+    end
+
+    # An external attachment is a link, not a file.
+    def extractable?(attachment)
+      !attachment["external"] && EXTRACTABLE_EXTENSIONS.include?(".#{attachment["extension"].to_s.downcase}")
+    end
+
+    # The listing reports no size and the content arrives inline, so the limit
+    # can only be applied once the bytes are here.
+    def read_attachment(id)
+      bytes = Base64.decode64(get("/api/attachments/#{id}").fetch("content"))
+      too_large = size_skip_reason(bytes.bytesize)
+      raise Ingestion::TooLarge, "attachment #{id} is #{too_large}" if too_large
+
+      bytes
+    end
+
+    def attachment_item_for(attachment, page)
+      extension = attachment["extension"].to_s.downcase
+
+      Item.new(
+        external_id: "attachment:#{attachment["id"]}",
+        version: attachment["updated_at"].to_s,
+        title: attachment["name"],
+        content_type: Marcel::MimeType.for(extension:),
+        path: [page.path, page.title].join("/"),
+        url: "#{endpoint.base_url}/attachments/#{attachment["id"]}",
+        metadata: page.metadata.merge("page" => page.title, "page_url" => page.url, "extension" => extension)
+      )
     end
 
     # The version token is the revision marker alone — deliberately not the

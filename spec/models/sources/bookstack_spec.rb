@@ -18,6 +18,8 @@ RSpec.describe Sources::Bookstack do
   # context is exercising pagination.
   let(:page_total) { pages.size }
 
+  let(:attachments) { [] }
+
   def stub_list(path, records, offset: 0, total: nil)
     stubs.get("#{path}?count=500&offset=#{offset}") do
       [200, { "Content-Type" => "application/json" },
@@ -31,6 +33,12 @@ RSpec.describe Sources::Bookstack do
     stub_list("/api/books", books)
     stub_list("/api/chapters", chapters)
     stub_list("/api/pages", pages, total: page_total)
+    stub_list("/api/attachments", attachments)
+  end
+
+  def attachment(id: 21, extension: "pdf", uploaded_to: 7, external: false)
+    { "id" => id, "name" => "Network diagram.#{extension}", "extension" => extension, "uploaded_to" => uploaded_to,
+      "external" => external, "updated_at" => "2026-09-02T10:00:00.000000Z" }
   end
 
   describe "validations" do
@@ -224,6 +232,68 @@ RSpec.describe Sources::Bookstack do
       end
     end
 
+    context "with a file attached to a selected page" do
+      let(:attachments) { [attachment] }
+      let(:attached) { result.last }
+
+      it "yields it after the page, keyed apart from page ids" do
+        expect(result.map(&:external_id)).to eq(["7", "attachment:21"])
+      end
+
+      it "paths it under its page" do
+        expect(attached.path).to eq("Handbook/Onboarding")
+      end
+
+      it "takes its content type from the extension" do
+        expect(attached.content_type).to eq("application/pdf")
+      end
+
+      it "links to the download" do
+        expect(attached.url).to eq("https://wiki.test/attachments/21")
+      end
+
+      it "carries the page it hangs off, alongside the page's own metadata" do
+        expect(attached.metadata).to include("book" => "Handbook", "page" => "Onboarding",
+          "page_url" => "https://wiki.test/books/handbook/page/onboarding", "extension" => "pdf")
+      end
+    end
+
+    context "with a file attached to a page that wasn't selected" do
+      let(:attachments) { [attachment(uploaded_to: 99)] }
+
+      it "leaves it out" do
+        expect(result.map(&:external_id)).to eq(["7"])
+      end
+    end
+
+    context "with a file attached to a draft" do
+      let(:pages) do
+        [{ "id" => 7, "name" => "Half a thought", "slug" => "half", "book_id" => 1, "chapter_id" => 0,
+           "draft" => true, "updated_at" => "2026-09-01T10:00:00.000000Z" }]
+      end
+      let(:attachments) { [attachment] }
+
+      it "leaves it out with its page" do
+        expect(result).to be_empty
+      end
+    end
+
+    context "with an attachment Docling can't read" do
+      let(:attachments) { [attachment(extension: "zip")] }
+
+      it "passes over it silently" do
+        expect(result.map(&:external_id)).to eq(["7"])
+      end
+    end
+
+    context "with an attachment that is a link" do
+      let(:attachments) { [attachment(external: true)] }
+
+      it "passes over it, since there is no file to read" do
+        expect(result.map(&:external_id)).to eq(["7"])
+      end
+    end
+
     # The token is the revision marker alone. A book rename moves the path of
     # every page in it; refetching all of them to learn the bytes are identical
     # is exactly what this avoids — Sources::Sync rewrites the path instead.
@@ -240,31 +310,89 @@ RSpec.describe Sources::Bookstack do
   end
 
   describe "#read" do
+    let(:result) { source.read(external_id) }
+
     before do
       stubs.get("/api/pages/7/export/markdown") { [200, {}, "# Onboarding\n"] }
+      stubs.get("/api/attachments/21") do
+        [200, { "Content-Type" => "application/json" }, { "id" => 21, "content" => Base64.encode64("%PDF-1.7") }.to_json]
+      end
     end
 
-    it "returns the author's markdown, not rendered HTML" do
-      expect(source.read("7")).to eq("# Onboarding\n")
+    context "with a page" do
+      let(:external_id) { "7" }
+
+      it "returns the author's markdown, not rendered HTML" do
+        expect(result).to eq("# Onboarding\n")
+      end
+    end
+
+    context "with an attachment" do
+      let(:external_id) { "attachment:21" }
+
+      it "returns the file's bytes, decoded" do
+        expect(result).to eq("%PDF-1.7")
+      end
+
+      context "when it is larger than the size limit" do
+        before { allow(described_class).to receive(:max_file_size).and_return(4) }
+
+        it "refuses it, naming the limit" do
+          expect { result }.to raise_error(Ingestion::TooLarge, /attachment 21 is larger than the 4 Bytes limit/)
+        end
+      end
     end
   end
 
   describe "#filename_for" do
-    # The external_id is a page id, and Docling picks its reader off the
-    # extension — "7" would arrive as an unknown format.
-    it "names the bytes after the title, with a markdown extension" do
-      document = build(:document, source:, external_id: "7", title: "Onboarding & you")
+    let(:result) { source.filename_for(document) }
 
-      expect(source.filename_for(document)).to eq("onboarding-you.md")
+    # Docling picks its reader off the extension; neither id carries one.
+    context "with a page" do
+      let(:document) { build(:document, source:, external_id: "7", title: "Onboarding & you") }
+
+      it "names the bytes after the title, with a markdown extension" do
+        expect(result).to eq("onboarding-you.md")
+      end
+    end
+
+    context "with an attachment whose name already ends in its extension" do
+      let(:document) do
+        build(:document, source:, external_id: "attachment:21", title: "Network diagram.pdf",
+          source_metadata: { "extension" => "pdf" })
+      end
+
+      it "doesn't repeat the extension" do
+        expect(result).to eq("network-diagram.pdf")
+      end
+    end
+
+    context "with an attachment named without one" do
+      let(:document) do
+        build(:document, source:, external_id: "attachment:21", title: "Network diagram",
+          source_metadata: { "extension" => "pdf" })
+      end
+
+      it "adds it" do
+        expect(result).to eq("network-diagram.pdf")
+      end
     end
   end
 
   describe "#ocr?" do
-    # The markdown export carries image links, not images.
-    it "is off, whatever the config says" do
-      source.ocr = true
+    let(:result) { source.ocr? }
 
-      expect(source.ocr?).to be(false)
+    # Attachments can be scanned PDFs.
+    context "with OCR chosen" do
+      before { source.ocr = true }
+
+      it { expect(result).to be(true) }
+    end
+
+    context "with OCR turned off" do
+      before { source.ocr = false }
+
+      it { expect(result).to be(false) }
     end
   end
 end

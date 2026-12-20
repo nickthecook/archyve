@@ -53,6 +53,7 @@ class Views::Documents::Detail < Components::Base
   # different news, not different nouns in one template.
   SENTENCES = {
     "missing_file" => "The file behind this document is missing, so there was nothing to process.",
+    "too_large" => "This file is larger than Archyve accepts, so it wasn't processed.",
     "unreachable" => "A service Archyve depends on didn't respond, so this couldn't be processed.",
     "conversion_rejected" => "No text could be read from this file — it may be corrupt, empty, or in a format Archyve can't open.",
     "conversion_stalled" => "Conversion never finished — it ran too long, or the converter kept stopping partway through.",

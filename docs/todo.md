@@ -1040,8 +1040,8 @@ page that moves between books is the same document rather than a delete plus a
 create — the thing `Sources::Folder` can't do. Fetch
 `/api/pages/{id}/export/markdown`, not HTML: one conversion between the author's
 text and the chunk instead of two. Skip drafts and templates silently, the way
-Folder passes over a `.DS_Store`. OCR off for this type — the markdown export
-carries image *links*, so there is nothing in the document to OCR.
+Folder passes over a `.DS_Store`. OCR is offered: pages are markdown with
+nothing to OCR, but attachments can be scanned PDFs.
 
 **Shelves, books and chapters do not become Documents.** Their descriptions are
 aspirational ("this shelf contains…") and, worse, they are short and purely
@@ -1098,7 +1098,7 @@ for both the validation and scoping the endpoint picker's options.
 one BookStack user and returns what that user may see. Anything inside a selected
 book is ingested and then exposed under *Archyve's* model, not BookStack's.
 
-**Later, not now:** page attachments and images as their own documents;
+**Later, not now:** page images as their own documents (attachments are built);
 per-selector collection targeting; repointing a source between endpoints.
 
 **Two things the build settled that the design hadn't.** The version token is

@@ -80,10 +80,12 @@ module Ingestion
     end
 
     # A fetch failure leaves `source_version` alone so the next scan tries
-    # again; a file Docling refused is settled, so the next scan doesn't.
+    # again; a file Docling refused, or one too large to take, is settled, so
+    # the next scan doesn't.
     def fail!(document, error)
       document.record_failure!(Outcome.classify(error, stage: @stage))
       document.settle_version!(document.fetched_version) if @stage == :extract
+      document.settle_version!(document.wanted_version) if error.is_a?(Ingestion::TooLarge)
       document.update!(wanted_version: nil, **Document::UNCLAIMED)
       DispatchJob.perform_later
     end

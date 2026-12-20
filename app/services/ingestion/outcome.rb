@@ -38,7 +38,7 @@ module Ingestion
     # Anything unrecognised lands on `internal`, which is the honest answer — an
     # unclassified failure is a bug report, not a diagnosis, and dressing it up
     # as one of the others would send its reader somewhere pointless.
-    FAILURE_KINDS = %w[missing_file unreachable conversion_rejected conversion_stalled not_configured dimension_mismatch internal].freeze
+    FAILURE_KINDS = %w[missing_file too_large unreachable conversion_rejected conversion_stalled not_configured dimension_mismatch internal].freeze
 
     # The document is `processed` and says so with a caveat: something usable
     # came out but not all of it, or it converted cleanly and had no text to
@@ -81,6 +81,7 @@ module Ingestion
     def self.kind_for(error)
       case error
       when Ingestion::MissingFile then "missing_file"
+      when Ingestion::TooLarge then "too_large"
       when Ingestion::NothingReadable then "conversion_rejected"
       when Docling::Client::Unreachable then "unreachable"
       when Docling::Client::ConversionFailed then "conversion_rejected"

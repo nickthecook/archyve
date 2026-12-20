@@ -158,9 +158,9 @@ class Document < ApplicationRecord
   def fetched_version = source_metadata["fetched_version"]
   def fetched_checksum = source_metadata["fetched_checksum"]
 
-  # Docling's verdict on the bytes themselves. Rescanning the same version can't
+  # A verdict on the bytes themselves. Rescanning the same version can't
   # change it; anything else that failed is worth another try.
-  FILE_VERDICTS = %w[conversion_rejected conversion_stalled].freeze
+  FILE_VERDICTS = %w[too_large conversion_rejected conversion_stalled].freeze
 
   def retry_on_scan? = failed? && FILE_VERDICTS.exclude?(outcome_kind)
 

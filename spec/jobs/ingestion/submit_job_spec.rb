@@ -149,6 +149,21 @@ RSpec.describe Ingestion::SubmitJob do
           expect(document.reload).to have_attributes(source_version: "v1", wanted_version: nil)
         end
       end
+
+      context "when the fetched file is too large" do
+        before { allow(document.source).to receive(:read).and_raise(Ingestion::TooLarge, "larger than the limit") }
+
+        it "fails the document as too large" do
+          expect { result }.to raise_error(Ingestion::TooLarge)
+          expect(document.reload).to have_attributes(status: "failed", outcome_kind: "too_large")
+        end
+
+        # Refetching it on every scan would only learn the same thing again.
+        it "settles the version, so the next scan leaves it until it changes" do
+          expect { result }.to raise_error(Ingestion::TooLarge)
+          expect(document.reload).to have_attributes(source_version: "v2", retry_on_scan?: false)
+        end
+      end
     end
 
     context "when Docling is down" do
