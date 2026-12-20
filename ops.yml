@@ -38,6 +38,9 @@ actions:
     command: bundle exec rubocop -a
     alias: lf
   build: docker build . -t archyve:local
+  erd:
+    command: bundle exec erd --generator=graphviz --filetype=pdf
+    load_secrets: true
 
 options:
   exec:

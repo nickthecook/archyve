@@ -55,3 +55,4 @@ config/production
 scratch.md
 container/config/dev
 erd.mmd
+erd.pdf

@@ -96,6 +96,7 @@ end
 
 group :development do
   gem "rails-erd"
+  gem "ruby-graphviz", require: false
 
   # Use console on exceptions pages [https://github.com/rails/web-console]
   gem "web-console"
